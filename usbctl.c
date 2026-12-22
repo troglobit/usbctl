@@ -45,7 +45,8 @@ static int usage(int code)
 	       "  -h, --help            Show this help text\n"
 	       "  -V, --version         Show program version\n"
 	       "\n"
-	       "Report bugs to <troglobit@gmail.com>\n");
+	       "Bug report address: https://github.com/troglobit/usbctl/issues\n"
+	       "Project home page:  https://github.com/troglobit/usbctl\n");
 
 	return code;
 }
