@@ -27,7 +27,6 @@
 #include <usb.h>
 
 #include "usbmisc.h"
-#include "usbext.h"
 
 #define VERSION "0.1"
 
@@ -161,7 +160,9 @@ static void print_device(struct usb_device *dev, int verbose)
 
 		string[0] = 0;
 #ifdef LIBUSB_HAS_GET_DRIVER_NP
-		if (!usb_get_driver_np(udev, INTERFACE_NUMBER(dev), driver, sizeof(driver)))
+		if (dev->config &&
+		    !usb_get_driver_np(udev, dev->config->interface->altsetting[0].bInterfaceNumber,
+				       driver, sizeof(driver)))
 			snprintf(string, sizeof(string), "Driver:%s ", driver);
 #endif
 		printf("%s/%s/%s Dev:%d %s%s\n", PATH_USBFS,
@@ -268,21 +269,25 @@ static void status(struct usb_device *dev, struct usb_dev_handle *udev)
 	       (buf[0] & 2) ? "enabled" : "disabled");
 }
 
-/* Run op on each device in list, with the device claimed */
-static void claim_each(struct usb_device *list,
-		       void (*op)(struct usb_device *, struct usb_dev_handle *))
+/*
+ * Run op on each device in list.  Neither a reset nor a control request
+ * to the device itself needs an interface claimed, so the kernel drivers
+ * can stay bound.
+ */
+static void open_each(struct usb_device *list,
+		      void (*op)(struct usb_device *, struct usb_dev_handle *))
 {
 	struct usb_dev_handle *udev;
 
 	for (; list; list = list->next) {
-		udev = usb_claim_device(list);
+		udev = usb_open(list);
 		if (!udev) {
-			fprintf(stderr, "Failed claiming device: %s\n", usb_strerror());
+			fprintf(stderr, "Failed opening device: %s\n", usb_strerror());
 			continue;
 		}
 
 		op(list, udev);
-		usb_release_device(udev);
+		usb_close(udev);
 	}
 }
 
@@ -360,9 +365,9 @@ int main(int argc, char **argv)
 		for (dev = list; dev; dev = dev->next)
 			print_device(dev, verbose);
 	} else if (!strcasecmp(cmd, "status")) {
-		claim_each(list, status);
+		open_each(list, status);
 	} else if (!strcasecmp(cmd, "reset")) {
-		claim_each(list, reset);
+		open_each(list, reset);
 	} else {
 		errx(EINVAL, "%s: no such command, try --help.", cmd);
 	}

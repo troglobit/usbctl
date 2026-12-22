@@ -7,15 +7,14 @@ CPPFLAGS += -Wall -I.
 LDLIBS   += -lusb
 
 APPS      = usbctl
-OBJS      = usbctl.o usbmisc.o usbext.o
+OBJS      = usbctl.o usbmisc.o
 JUNK      = *~ $(OBJS) $(APPS)
 
 all: $(APPS)
 
 usbctl: $(OBJS)
 
-usbctl.o: usbmisc.h usbext.h
-usbext.o: usbext.h error.h
+usbctl.o: usbmisc.h
 usbmisc.o: usbmisc.h
 
 clean:
