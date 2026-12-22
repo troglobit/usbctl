@@ -29,63 +29,63 @@
 #include "error.h"
 #include "usbext.h"
 
-struct usb_dev_handle *usb_claim_device (struct usb_device *dev)
+struct usb_dev_handle *usb_claim_device(struct usb_device *dev)
 {
-   int result;
-   struct usb_dev_handle *udev;
+	int result;
+	struct usb_dev_handle *udev;
 
-   udev = usb_open(dev);
-   if (udev)
-   {
+	udev = usb_open(dev);
+	if (udev) {
 #ifdef LIBUSB_HAS_GET_DRIVER_NP
-      /* ENODATA means no driver is bound, nothing to detach */
-      result = usb_detach_kernel_driver_np (udev, INTERFACE_NUMBER(dev));
-      if (result && result != -ENODATA) goto exit;
+		/* ENODATA means no driver is bound, nothing to detach */
+		result = usb_detach_kernel_driver_np(udev, INTERFACE_NUMBER(dev));
+		if (result && result != -ENODATA)
+			goto exit;
 #endif
-      result = usb_claim_interface (udev, INTERFACE_NUMBER(dev));
-      if (result) goto exit;
+		result = usb_claim_interface(udev, INTERFACE_NUMBER(dev));
+		if (result)
+			goto exit;
 
-      return udev;
-   }
-  exit:
-   usb_close(udev);
+		return udev;
+	}
+exit:
+	usb_close(udev);
 
-   return NULL;
+	return NULL;
 }
 
-int usb_release_device (struct usb_dev_handle *udev)
+int usb_release_device(struct usb_dev_handle *udev)
 {
-   usb_release_interface (udev, INTERFACE_NUMBER(usb_device(udev)));
-   usb_reattach_kernel_driver_np (udev, INTERFACE_NUMBER(usb_device(udev)));
+	usb_release_interface(udev, INTERFACE_NUMBER(usb_device(udev)));
+	usb_reattach_kernel_driver_np(udev, INTERFACE_NUMBER(usb_device(udev)));
 
-   return usb_close(udev);
+	return usb_close(udev);
 }
 
 /* Reattach kernel driver. */
 int usb_reattach_kernel_driver_np(usb_dev_handle *udev, int interface)
 {
-   struct usb_dev_handle_ext *dev = (void *)udev;
+	struct usb_dev_handle_ext *dev = (void *)udev;
 
-   struct usb_ioctl command;
-   int ret;
+	struct usb_ioctl command;
+	int ret;
 
-   command.ifno = interface;
-   command.ioctl_code = IOCTL_USB_CONNECT;
-   command.data = NULL;
+	command.ifno = interface;
+	command.ioctl_code = IOCTL_USB_CONNECT;
+	command.data = NULL;
 
-   ret = ioctl(dev->fd, IOCTL_USB_IOCTL, &command);
-   if (ret)
-   {
-      USB_ERROR_STR(-errno, "could not reattach kernel driver to interface %d: %s",
-                    interface, strerror(errno));
-   }
+	ret = ioctl(dev->fd, IOCTL_USB_IOCTL, &command);
+	if (ret) {
+		USB_ERROR_STR(-errno, "could not reattach kernel driver to interface %d: %s",
+			      interface, strerror(errno));
+	}
 
-   return 0;
+	return 0;
 }
 
 /**
  * Local Variables:
- *  c-file-style: "ellemtel"
- *  indent-tabs-mode: nil
+ *  c-file-style: "linux"
+ *  indent-tabs-mode: t
  * End:
  */

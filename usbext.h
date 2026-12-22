@@ -25,38 +25,37 @@
 #include <sys/ioctl.h>
 
 #define INTERFACE_NUMBER(dev) \
-  (dev)->config->interface->altsetting[0].bInterfaceNumber
+	(dev)->config->interface->altsetting[0].bInterfaceNumber
 
 struct usb_ioctl {
-        int ifno;       /* interface 0..N ; negative numbers reserved */
-        int ioctl_code; /* MUST encode size + direction of data so the
-                         * macros in <asm/ioctl.h> give correct values */
-        void *data;     /* param buffer (in, or out) */
+	int ifno;       /* interface 0..N ; negative numbers reserved */
+	int ioctl_code; /* MUST encode size + direction of data so the
+			 * macros in <asm/ioctl.h> give correct values */
+	void *data;     /* param buffer (in, or out) */
 };
 
 /* Actually the usb_dev_handle from libusb.  Renamed here to avoid clash */
 struct usb_dev_handle_ext {
-  int fd;
+	int fd;
 
-  struct usb_bus *bus;
-  struct usb_device *device;
+	struct usb_bus *bus;
+	struct usb_device *device;
 
-  int config;
-  int interface;
-  int altsetting;
+	int config;
+	int interface;
+	int altsetting;
 
-  /* Added by RMT so implementations can store other per-open-device data */
-  void *impl_info;
+	/* Added by RMT so implementations can store other per-open-device data */
+	void *impl_info;
 };
 
 extern int usb_debug;
 
-
 #define IOCTL_USB_IOCTL         _IOWR('U', 18, struct usb_ioctl)
 #define IOCTL_USB_CONNECT       _IO('U', 23)
 
-struct usb_dev_handle *usb_claim_device (struct usb_device *dev);
-int usb_release_device (struct usb_dev_handle *udev);
+struct usb_dev_handle *usb_claim_device(struct usb_device *dev);
+int usb_release_device(struct usb_dev_handle *udev);
 int usb_reattach_kernel_driver_np(usb_dev_handle *udev, int interface);
 
 #endif /* _USBEXT_H */
