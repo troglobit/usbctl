@@ -20,17 +20,27 @@
 
 #include <err.h>
 #include <getopt.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
-#include <usb.h>
+#include <unistd.h>
 
-#include "usbmisc.h"
+#include <libusb.h>
+
+#define PATH_USBFS "/dev/bus/usb"
+#define PATH_SYSFS "/sys/bus/usb/devices"
 
 /* Character device major of USB device nodes, see devices.txt in the kernel */
 #define USB_DEVICE_MAJOR 189
+
+/* The device, or devices, to operate on.  Zero matches anything. */
+struct match {
+	int bus, addr;
+	int vid, pid;
+};
 
 static int usage(int code)
 {
@@ -53,7 +63,7 @@ static int usage(int code)
 	return code;
 }
 
-static void print_endpoint(struct usb_endpoint_descriptor *endpoint)
+static void print_endpoint(const struct libusb_endpoint_descriptor *endpoint)
 {
 	static const char *typeattr[] = { "Control", "Isochronous", "Bulk", "Interrupt" };
 	static const char *syncattr[] = { "None", "Asynchronous", "Adaptive", "Synchronous" };
@@ -90,7 +100,7 @@ static void print_endpoint(struct usb_endpoint_descriptor *endpoint)
 	}
 }
 
-static void print_altsetting(struct usb_interface_descriptor *interface)
+static void print_altsetting(const struct libusb_interface_descriptor *interface)
 {
 	int i;
 
@@ -106,7 +116,7 @@ static void print_altsetting(struct usb_interface_descriptor *interface)
 		print_endpoint(&interface->endpoint[i]);
 }
 
-static void print_interface(struct usb_interface *interface)
+static void print_interface(const struct libusb_interface *interface)
 {
 	int i;
 
@@ -114,7 +124,7 @@ static void print_interface(struct usb_interface *interface)
 		print_altsetting(&interface->altsetting[i]);
 }
 
-static void print_configuration(struct usb_config_descriptor *config)
+static void print_configuration(const struct libusb_config_descriptor *config)
 {
 	int i;
 
@@ -133,146 +143,133 @@ static void print_configuration(struct usb_config_descriptor *config)
 		print_interface(&config->interface[i]);
 }
 
-static void print_device(struct usb_device *dev, int verbose)
+/* Device node, in a static buffer */
+static const char *devnode(libusb_device *dev)
 {
-	usb_dev_handle *udev;
-	char description[256];
-	char string[256];
+	static char path[sizeof(PATH_USBFS) + 10];
+
+	snprintf(path, sizeof(path), PATH_USBFS "/%03d/%03d",
+		 libusb_get_bus_number(dev), libusb_get_device_address(dev));
+
+	return path;
+}
+
+/*
+ * Kernel driver bound to the first interface.  libusb can only tell if
+ * there is one, and only for a device it can open, so ask sysfs.
+ */
+static char *driver_name(libusb_device *dev, char *buf, size_t len)
+{
+	struct libusb_config_descriptor *cfg;
+	char path[PATH_MAX], link[PATH_MAX];
+	uint8_t port[7];
+	int i, num, pos;
+	ssize_t rc;
+	char *ptr;
+
+	if (libusb_get_active_config_descriptor(dev, &cfg))
+		return NULL;
+
+	/* Root hubs are BUS-0, all other devices BUS-PORT[.PORT ...] */
+	pos = snprintf(path, sizeof(path), PATH_SYSFS "/%d-", libusb_get_bus_number(dev));
+	num = libusb_get_port_numbers(dev, port, sizeof(port));
+	if (num <= 0)
+		pos += snprintf(&path[pos], sizeof(path) - pos, "0");
+	for (i = 0; i < num; i++)
+		pos += snprintf(&path[pos], sizeof(path) - pos, "%s%d", i ? "." : "", port[i]);
+
+	snprintf(&path[pos], sizeof(path) - pos, ":%d.%d/driver", cfg->bConfigurationValue,
+		 cfg->interface[0].altsetting[0].bInterfaceNumber);
+	libusb_free_config_descriptor(cfg);
+
+	rc = readlink(path, link, sizeof(link) - 1);
+	if (rc <= 0)
+		return NULL;
+	link[rc] = 0;
+
+	ptr = strrchr(link, '/');
+	ptr = ptr ? ptr + 1 : link;
+	if (strlen(ptr) >= len)
+		return NULL;
+
+	return strcpy(buf, ptr);
+}
+
+static void print_device(libusb_device *dev, int verbose)
+{
+	struct libusb_device_descriptor desc;
+	struct libusb_config_descriptor *cfg;
+	libusb_device_handle *udev = NULL;
+	unsigned char str[256];
 	char driver[64];
-	int ret, i;
+	int i;
 
-	udev = usb_open(dev);
-	if (udev) {
-		i = snprintf(description, sizeof(description), "ID:%04X/%04X/%04X",
-			     dev->descriptor.idVendor, dev->descriptor.idProduct,
-			     dev->descriptor.bcdDevice);
+	libusb_get_device_descriptor(dev, &desc);
 
-		ret = usb_get_string_simple(udev, dev->descriptor.iManufacturer,
-					    string, sizeof(string));
-		if (ret > 0) {
-			ret = snprintf(&description[i], sizeof(description) - i, " %s", string);
-			i += ret;
-		}
+	printf("%s ", devnode(dev));
+	if (driver_name(dev, driver, sizeof(driver)))
+		printf("Driver:%s ", driver);
+	printf("ID:%04X/%04X/%04X", desc.idVendor, desc.idProduct, desc.bcdDevice);
 
-		ret = usb_get_string_simple(udev, dev->descriptor.iProduct,
-					    string, sizeof(string));
-		if (ret > 0) {
-			ret = snprintf(&description[i], sizeof(description) - i, " - %s", string);
-			i += ret;
-		}
-
-		string[0] = 0;
-#ifdef LIBUSB_HAS_GET_DRIVER_NP
-		if (dev->config &&
-		    !usb_get_driver_np(udev, dev->config->interface->altsetting[0].bInterfaceNumber,
-				       driver, sizeof(driver)))
-			snprintf(string, sizeof(string), "Driver:%s ", driver);
-#endif
-		printf("%s/%s/%s Dev:%d %s%s\n", PATH_USBFS,
-		       dev->bus->dirname, dev->filename,
-		       dev->devnum, string, description);
-
-		if (verbose && dev->descriptor.iSerialNumber) {
-			ret = usb_get_string_simple(udev, dev->descriptor.iSerialNumber,
-						    string, sizeof(string));
-			if (ret > 0)
-				printf("  Serial Number: %s\n", string);
-		}
-
-		usb_close(udev);
+	/* The strings are read from the device, which takes write access */
+	if (!libusb_open(dev, &udev)) {
+		if (libusb_get_string_descriptor_ascii(udev, desc.iManufacturer, str, sizeof(str)) > 0)
+			printf(" %s", str);
+		if (libusb_get_string_descriptor_ascii(udev, desc.iProduct, str, sizeof(str)) > 0)
+			printf(" - %s", str);
 	}
+	printf("\n");
 
-	if (!verbose)
-		return;
+	if (verbose) {
+		if (udev && libusb_get_string_descriptor_ascii(udev, desc.iSerialNumber, str, sizeof(str)) > 0)
+			printf("  Serial Number: %s\n", str);
 
-	if (!dev->config) {
-		printf("  Couldn't retrieve descriptors\n");
-		return;
-	}
-
-	for (i = 0; i < dev->descriptor.bNumConfigurations; i++)
-		print_configuration(&dev->config[i]);
-}
-
-/* Clone dev and add it first in list */
-static void list_add_clone(struct usb_device **list, struct usb_device *dev)
-{
-	struct usb_device *new = malloc(sizeof(*new));
-
-	if (!new)
-		err(1, "Failed allocating memory");
-
-	*new = *dev;
-	new->prev = NULL;
-	new->next = *list;
-	if (*list)
-		(*list)->prev = new;
-	*list = new;
-}
-
-/* A VID of zero matches all devices, a PID of zero all from that vendor */
-static struct usb_device *find_devices(int vid, int pid)
-{
-	struct usb_bus *bus;
-	struct usb_device *dev;
-	struct usb_device *head = NULL;
-
-	for (bus = usb_busses; bus; bus = bus->next) {
-		for (dev = bus->devices; dev; dev = dev->next) {
-			if (vid && dev->descriptor.idVendor != vid)
+		for (i = 0; i < desc.bNumConfigurations; i++) {
+			if (libusb_get_config_descriptor(dev, i, &cfg)) {
+				printf("  Couldn't retrieve descriptors\n");
 				continue;
-			if (pid && dev->descriptor.idProduct != pid)
-				continue;
+			}
 
-			list_add_clone(&head, dev);
+			print_configuration(cfg);
+			libusb_free_config_descriptor(cfg);
 		}
 	}
 
-	return head;
+	if (udev)
+		libusb_close(udev);
 }
 
-static struct usb_device *locate_device(char *path)
+static int reset(libusb_device *dev, libusb_device_handle *udev)
 {
-	struct usb_device *dev = NULL;
-	struct usb_device *match = get_usb_device(path);
+	int rc;
 
-	if (!match)
-		errx(1, "%s: no such USB device.", path);
-
-	list_add_clone(&dev, match);
-
-	return dev;
-}
-
-static int reset(struct usb_device *dev, struct usb_dev_handle *udev)
-{
-	if (usb_reset(udev)) {
-		warnx("%s/%s/%s: reset failed: %s", PATH_USBFS,
-		      dev->bus->dirname, dev->filename, usb_strerror());
+	rc = libusb_reset_device(udev);
+	if (rc) {
+		warnx("%s: reset failed: %s", devnode(dev), libusb_strerror(rc));
 		return 1;
 	}
 
-	printf("%s/%s/%s Reset OK\n", PATH_USBFS, dev->bus->dirname, dev->filename);
+	printf("%s Reset OK\n", devnode(dev));
 
 	return 0;
 }
 
 /* Standard GET_STATUS, every device answers it on ep0 */
-static int status(struct usb_device *dev, struct usb_dev_handle *udev)
+static int status(libusb_device *dev, libusb_device_handle *udev)
 {
 	unsigned char buf[2];
-	int result;
+	int rc;
 
-	result = usb_control_msg(udev, USB_ENDPOINT_IN | USB_TYPE_STANDARD | USB_RECIP_DEVICE,
-				 USB_REQ_GET_STATUS, 0, 0, (char *)buf, sizeof(buf), 5000);
-	if (result != sizeof(buf)) {
-		warnx("%s/%s/%s: status failed: %s", PATH_USBFS,
-		      dev->bus->dirname, dev->filename, usb_strerror());
+	rc = libusb_control_transfer(udev, LIBUSB_ENDPOINT_IN | LIBUSB_REQUEST_TYPE_STANDARD |
+				     LIBUSB_RECIPIENT_DEVICE, LIBUSB_REQUEST_GET_STATUS,
+				     0, 0, buf, sizeof(buf), 5000);
+	if (rc != sizeof(buf)) {
+		warnx("%s: status failed: %s", devnode(dev),
+		      rc < 0 ? libusb_strerror(rc) : "short read");
 		return 1;
 	}
 
-	printf("%s/%s/%s Status:0x%02X%02X %s powered, remote wakeup %s\n", PATH_USBFS,
-	       dev->bus->dirname, dev->filename, buf[1], buf[0],
+	printf("%s Status:0x%02X%02X %s powered, remote wakeup %s\n", devnode(dev), buf[1], buf[0],
 	       (buf[0] & 1) ? "self" : "bus",
 	       (buf[0] & 2) ? "enabled" : "disabled");
 
@@ -280,40 +277,53 @@ static int status(struct usb_device *dev, struct usb_dev_handle *udev)
 }
 
 /*
- * Run op on each device in list.  Neither a reset nor a control request
- * to the device itself needs an interface claimed, so the kernel drivers
- * can stay bound.
+ * Neither a reset nor a control request to the device itself needs an
+ * interface claimed, so the kernel drivers can stay bound.
  */
-static int open_each(struct usb_device *list,
-		     int (*op)(struct usb_device *, struct usb_dev_handle *))
+static int open_and(libusb_device *dev, int (*op)(libusb_device *, libusb_device_handle *))
 {
-	struct usb_dev_handle *udev;
-	int result = 0;
+	libusb_device_handle *udev;
+	int rc;
 
-	for (; list; list = list->next) {
-		udev = usb_open(list);
-		if (!udev) {
-			warnx("%s/%s/%s: %s", PATH_USBFS,
-			      list->bus->dirname, list->filename, usb_strerror());
-			result = 1;
-			continue;
-		}
-
-		result |= op(list, udev);
-		usb_close(udev);
+	rc = libusb_open(dev, &udev);
+	if (rc) {
+		warnx("%s: %s", devnode(dev), libusb_strerror(rc));
+		return 1;
 	}
 
-	return result;
+	rc = op(dev, udev);
+	libusb_close(udev);
+
+	return rc;
 }
 
-static void list_free(struct usb_device *list)
+static int matches(libusb_device *dev, const struct match *match)
 {
-	struct usb_device *next;
+	struct libusb_device_descriptor desc;
 
-	for (; list; list = next) {
-		next = list->next;
-		free(list);
-	}
+	if (match->bus)
+		return libusb_get_bus_number(dev) == match->bus &&
+			libusb_get_device_address(dev) == match->addr;
+
+	libusb_get_device_descriptor(dev, &desc);
+	if (match->vid && desc.idVendor != match->vid)
+		return 0;
+	if (match->pid && desc.idProduct != match->pid)
+		return 0;
+
+	return 1;
+}
+
+/* Order by bus and address, like the device nodes */
+static int compare(const void *a, const void *b)
+{
+	libusb_device *x = *(libusb_device **)a;
+	libusb_device *y = *(libusb_device **)b;
+
+	if (libusb_get_bus_number(x) != libusb_get_bus_number(y))
+		return libusb_get_bus_number(x) - libusb_get_bus_number(y);
+
+	return libusb_get_device_address(x) - libusb_get_device_address(y);
 }
 
 /* Parse hex VID[/PID], also accepts the VID:PID form that lsusb prints */
@@ -342,22 +352,22 @@ static int parse_id(char *arg, int *vid, int *pid)
 }
 
 /*
- * $DEVICE is how hotplug scripts were told which device to act on.  The
- * name is generic enough to be in the environment for other reasons, so
- * only trust it when it names a USB device node.
+ * Bus and address of a USB device node.  They are encoded in the minor
+ * number, so this works for a symlink to the node as well.
  */
-static char *env_device(void)
+static int parse_path(const char *path, int *bus, int *addr)
 {
-	char *path;
 	struct stat st;
 
-	path = getenv("DEVICE");
-	if (!path || stat(path, &st))
-		return NULL;
+	if (stat(path, &st))
+		return -1;
 	if (!S_ISCHR(st.st_mode) || major(st.st_rdev) != USB_DEVICE_MAJOR)
-		return NULL;
+		return -1;
 
-	return path;
+	*bus  = minor(st.st_rdev) / 128 + 1;
+	*addr = minor(st.st_rdev) % 128 + 1;
+
+	return 0;
 }
 
 int main(int argc, char **argv)
@@ -371,25 +381,29 @@ int main(int argc, char **argv)
 		{ "version", no_argument,       NULL, 'V' },
 		{ NULL, 0, NULL, 0 }
 	};
-	struct usb_device *list, *dev;
-	char *path = NULL;
+	struct match match = { 0 };
+	libusb_context *ctx;
+	libusb_device **list;
 	char *cmd = "show";
-	int vid = 0, pid = 0;
 	int verbose = 0;
-	int debug = 0;
 	int result = 0;
+	int debug = 0;
+	int found = 0;
+	ssize_t i, num;
+	char *path;
 	int show;
 	int c;
 
 	while ((c = getopt_long(argc, argv, "d:D:hvVx", long_options, NULL)) != -1) {
 		switch (c) {
 		case 'd':
-			if (parse_id(optarg, &vid, &pid))
+			if (parse_id(optarg, &match.vid, &match.pid))
 				errx(1, "%s: not a valid VID[/PID].", optarg);
 			break;
 
 		case 'D':
-			path = optarg;
+			if (parse_path(optarg, &match.bus, &match.addr))
+				errx(1, "%s: not a USB device node.", optarg);
 			break;
 
 		case 'h':
@@ -399,13 +413,13 @@ int main(int argc, char **argv)
 			verbose = 1;
 			break;
 
-		case 'x':
-			usb_set_debug(++debug);
-			break;
-
 		case 'V':
 			puts("usbctl " VERSION);
 			return 0;
+
+		case 'x':
+			debug++;
+			break;
 
 		default:
 			return usage(1);
@@ -421,35 +435,55 @@ int main(int argc, char **argv)
 	if (!show && strcasecmp(cmd, "status") && strcasecmp(cmd, "reset"))
 		errx(1, "%s: no such command, try --help.", cmd);
 
-	if (path && vid)
+	if (match.bus && match.vid)
 		errx(1, "Use either -d or -D, not both.");
-	if (!path && !vid)
-		path = env_device();
-	if (!path && !vid && !show)
+
+	/*
+	 * $DEVICE is how hotplug scripts were told which device to act
+	 * on.  The name is generic enough to be in the environment for
+	 * other reasons, so only trust it when it is a USB device node.
+	 */
+	path = getenv("DEVICE");
+	if (!match.bus && !match.vid && path)
+		parse_path(path, &match.bus, &match.addr);
+
+	if (!match.bus && !match.vid && !show)
 		errx(1, "%s needs a device, use -d, -D or $DEVICE.", cmd);
 
-	usb_init();
-	usb_find_busses();
-	usb_find_devices();
+	c = libusb_init(&ctx);
+	if (c)
+		errx(1, "Failed initializing libusb: %s", libusb_strerror(c));
 
-	if (path)
-		list = locate_device(path);
-	else
-		list = find_devices(vid, pid);
+	/* Once for informational messages, twice for everything */
+	if (debug)
+		libusb_set_option(ctx, LIBUSB_OPTION_LOG_LEVEL,
+				  debug > 1 ? LIBUSB_LOG_LEVEL_DEBUG : LIBUSB_LOG_LEVEL_INFO);
 
-	if (!list)
-		errx(1, "No matching USB device.");
+	num = libusb_get_device_list(ctx, &list);
+	if (num < 0)
+		errx(1, "Failed listing USB devices: %s", libusb_strerror(num));
+	qsort(list, num, sizeof(list[0]), compare);
 
-	if (show) {
-		for (dev = list; dev; dev = dev->next)
-			print_device(dev, verbose);
-	} else if (!strcasecmp(cmd, "status")) {
-		result = open_each(list, status);
-	} else {
-		result = open_each(list, reset);
+	for (i = 0; i < num; i++) {
+		if (!matches(list[i], &match))
+			continue;
+		found++;
+
+		if (show)
+			print_device(list[i], verbose);
+		else if (!strcasecmp(cmd, "status"))
+			result |= open_and(list[i], status);
+		else
+			result |= open_and(list[i], reset);
 	}
 
-	list_free(list);
+	if (!found) {
+		warnx("No matching USB device.");
+		result = 1;
+	}
+
+	libusb_free_device_list(list, 1);
+	libusb_exit(ctx);
 
 	return result;
 }

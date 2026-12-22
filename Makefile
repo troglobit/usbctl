@@ -12,19 +12,18 @@ bindir   ?= $(prefix)/bin
 mandir   ?= $(prefix)/share/man
 
 CFLAGS   ?= -g -O2
-CPPFLAGS += -Wall -I. -DVERSION=\"$(VERSION)\"
-LDLIBS   += -lusb
+CPPFLAGS += -Wall -DVERSION=\"$(VERSION)\" $(shell pkg-config --cflags libusb-1.0)
+LDLIBS   += $(shell pkg-config --libs libusb-1.0)
 
 APPS      = usbctl
-OBJS      = usbctl.o usbmisc.o
+OBJS      = usbctl.o
 JUNK      = *~ $(OBJS) $(APPS) $(ARCHIVE)
 
 all: $(APPS)
 
 usbctl: $(OBJS)
 
-usbctl.o: usbmisc.h Makefile
-usbmisc.o: usbmisc.h
+usbctl.o: Makefile
 
 install: all
 	install -d $(DESTDIR)$(bindir) $(DESTDIR)$(mandir)/man1

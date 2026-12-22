@@ -17,7 +17,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libusb-dev
+          sudo apt-get install -y libusb-1.0-0-dev pkg-config
       - name: Check that the tag matches the version
         run: |
           version=$(sed -n 's/^VERSION *= *//p' Makefile)

@@ -37,13 +37,14 @@ neither `-d` nor `-D` is given, and only if it names a USB device node.
 List all devices:
 
     $ usbctl
-    /dev/bus/usb/001/001 Dev:0 ID:1D6B/0002/0700
-    /dev/bus/usb/001/002 Dev:2 ID:058F/9540/0120 Generic - EMV Smartcard Reader
+    /dev/bus/usb/001/001 Driver:hub ID:1D6B/0002/0700
+    /dev/bus/usb/001/002 ID:058F/9540/0120 Generic - EMV Smartcard Reader
+    /dev/bus/usb/003/041 Driver:ch341 ID:1A86/7523/0264
 
 Reset all devices from one vendor, or a single device:
 
-    $ sudo usbctl -d 0x058f reset
-    $ sudo usbctl -D /dev/bus/usb/001/002 reset
+    $ sudo usbctl -d 1a86 reset
+    $ sudo usbctl -D /dev/bus/usb/003/041 reset
 
 `RESET` and `STATUS` need root, or write access to the device node.  The
 kernel driver stays bound to the device.  Listing works as a regular
@@ -54,19 +55,17 @@ you can open for writing.
 Building
 --------
 
-usbctl uses the old libusb 0.1 API, `<usb.h>`, not libusb 1.0.  On
-Debian, Ubuntu and Linux Mint systems:
+usbctl needs libusb 1.0, version 1.0.22 or later, and pkg-config to
+find it.  On Debian, Ubuntu and Linux Mint systems:
 
-    $ sudo apt install build-essential libusb-dev
+    $ sudo apt install build-essential pkg-config libusb-1.0-0-dev
     $ make
     $ sudo make install
 
 This installs to `/usr/local`, use `prefix=/usr` to change that.
 `DESTDIR` is supported for packaging.
 
-On Fedora the package is called `libusb-compat-0.1-devel`, on Arch Linux
-`libusb-compat`.  These are wrappers around libusb 1.0 and have not been
-tested with usbctl.
+On Fedora the package is called `libusb1-devel`, on Arch Linux `libusb`.
 
 
 License

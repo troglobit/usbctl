@@ -13,7 +13,11 @@ back then.
 
 ### Changes
 
-- Build with a current toolchain, the only dependency is libusb 0.1
+- Build with a current toolchain
+- Port to libusb 1.0, version 1.0.22 or later.  The old libusb 0.1 is no
+  longer supported
+- `SHOW` lists the kernel driver, read from sysfs, also when not root.
+  The `Dev:` field is gone, the number is already in the device node
 - Look for devices in `/dev/bus/usb`, usbfs in `/proc` is long gone
 - `RESET` and `STATUS` no longer claim the device, so the kernel driver
   stays bound to it
