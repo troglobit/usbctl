@@ -40,7 +40,8 @@ static int usage(int code)
 	       "  -d, --find=VID[/PID]  Operate on all devices matching VendorID/ProductID\n"
 	       "  -D, --device=PATH     Operate on this device, " PATH_USBFS "/BBB/DDD,\n"
 	       "                        instead of $DEVICE\n"
-	       "  -v, --verbose         Produce verbose output\n"
+	       "  -v, --verbose         Also show serial number and descriptors\n"
+	       "  -x, --debug           Enable libusb debug messages, repeat for more\n"
 	       "  -h, --help            Show this help text\n"
 	       "  -V, --version         Show program version\n"
 	       "\n"
@@ -306,6 +307,7 @@ int main(int argc, char **argv)
 	static const struct option long_options[] = {
 		{ "find",    required_argument, NULL, 'd' },
 		{ "device",  required_argument, NULL, 'D' },
+		{ "debug",   no_argument,       NULL, 'x' },
 		{ "verbose", no_argument,       NULL, 'v' },
 		{ "help",    no_argument,       NULL, 'h' },
 		{ "version", no_argument,       NULL, 'V' },
@@ -316,10 +318,11 @@ int main(int argc, char **argv)
 	char *cmd = "show";
 	int vid = 0, pid = 0;
 	int verbose = 0;
+	int debug = 0;
 	char *ptr;
 	int c;
 
-	while ((c = getopt_long(argc, argv, "d:D:hvV", long_options, NULL)) != -1) {
+	while ((c = getopt_long(argc, argv, "d:D:hvVx", long_options, NULL)) != -1) {
 		switch (c) {
 		case 'd':
 			vid = strtoul(optarg, &ptr, 0);
@@ -335,7 +338,11 @@ int main(int argc, char **argv)
 			return usage(0);
 
 		case 'v':
-			usb_set_debug(++verbose);
+			verbose = 1;
+			break;
+
+		case 'x':
+			usb_set_debug(++debug);
 			break;
 
 		case 'V':

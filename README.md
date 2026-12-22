@@ -19,7 +19,8 @@ Usage
 |--------------------------|------------------------------------------------|
 | `-d, --find=VID[/PID]`   | Operate on all devices matching vendor/product |
 | `-D, --device=PATH`      | Operate on `/dev/bus/usb/BBB/DDD`              |
-| `-v, --verbose`          | Verbose output, also dumps device descriptors  |
+| `-v, --verbose`          | Also show serial number and descriptors        |
+| `-x, --debug`            | Enable libusb debug messages, repeat for more  |
 | `-h, --help`             | Show help text                                 |
 | `-V, --version`          | Show program version                           |
 
