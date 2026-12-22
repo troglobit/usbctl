@@ -18,8 +18,6 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-#ident "$Id$"
-
 #include <argp.h>
 #include <stdio.h>
 #include <errno.h>
@@ -33,11 +31,12 @@
 #include "usbext.h"
 
 
-const char *argp_program_version = "$Id$";
-const char *argp_program_bug_address = "<jocke()vmlinux!org>";
+const char *argp_program_version = "usbctl 0.1";
+const char *argp_program_bug_address = "<troglobit@gmail.com>";
 
 static char doc[] =
-  "short program to show the use of argp\nThis program does little";
+  "Show, query the status of, or reset USB devices.\n"
+  "The command is case insensitive and defaults to SHOW.";
 
 static char args_doc[] = "[SHOW|RESET|STATUS]";
 
@@ -615,7 +614,7 @@ int main (int argc, char **argv)
    cmd = map_command_to_cmd (arg.cmd[0]);
    if (cmd < 0)
    {
-      err(EINVAL, "No such command, reverint to display device.");
+      errx(EINVAL, "%s: no such command, try --help.", arg.cmd[0]);
    }
 
    usb_find_busses();
