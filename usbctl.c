@@ -500,6 +500,7 @@ int reset (struct usb_device *list, int verbose)
 int status (struct usb_device *list, int verbose)
 {
    int result;
+   unsigned char buf[2];
    struct usb_dev_handle *udev;
 
    while (list)
@@ -511,17 +512,17 @@ int status (struct usb_device *list, int verbose)
       }
       else
       {
-         /* XXX - Only try this if there's actually a control ep available! */
-         result = usb_control_msg(udev, USB_TYPE_VENDOR | USB_RECIP_DEVICE,
-                                  USB_REQ_GET_STATUS, 0, 0, NULL, 0, 5000 );
-         if (result)
+         /* Standard GET_STATUS, every device answers it on ep0 */
+         result = usb_control_msg(udev, USB_ENDPOINT_IN | USB_TYPE_STANDARD | USB_RECIP_DEVICE,
+                                  USB_REQ_GET_STATUS, 0, 0, (char *)buf, sizeof(buf), 5000);
+         if (result != sizeof(buf))
             printf("usb_control_msg() returned %d (%s)\n", result, usb_strerror());
-#if 0
-         result = usb_control_msg(udev, USB_TYPE_VENDOR | USB_RECIP_DEVICE | USB_ENDPOINT_IN,
-                                  USB_REQ_GET_STATUS, 0, 0, NULL, 0, 5000 );
-         if (result)
-            printf("usb_control_msg() returned %d (%s)\n", result, usb_strerror());
-#endif
+         else
+            printf("%s/%s/%s Status:0x%02X%02X %s powered, remote wakeup %s\n", PATH_USBFS,
+                   list->bus->dirname, list->filename, buf[1], buf[0],
+                   (buf[0] & 1) ? "self" : "bus",
+                   (buf[0] & 2) ? "enabled" : "disabled");
+
          usb_release_device (udev);
       }
 
