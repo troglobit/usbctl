@@ -246,17 +246,21 @@ static struct usb_device *locate_device(char *path)
 	return dev;
 }
 
-static void reset(struct usb_device *dev, struct usb_dev_handle *udev)
+static int reset(struct usb_device *dev, struct usb_dev_handle *udev)
 {
-	printf("Resetting ... ");
-	if (usb_reset(udev))
-		perror("Failed");
-	else
-		printf("OK\n");
+	if (usb_reset(udev)) {
+		warnx("%s/%s/%s: reset failed: %s", PATH_USBFS,
+		      dev->bus->dirname, dev->filename, usb_strerror());
+		return 1;
+	}
+
+	printf("%s/%s/%s Reset OK\n", PATH_USBFS, dev->bus->dirname, dev->filename);
+
+	return 0;
 }
 
 /* Standard GET_STATUS, every device answers it on ep0 */
-static void status(struct usb_device *dev, struct usb_dev_handle *udev)
+static int status(struct usb_device *dev, struct usb_dev_handle *udev)
 {
 	unsigned char buf[2];
 	int result;
@@ -264,14 +268,17 @@ static void status(struct usb_device *dev, struct usb_dev_handle *udev)
 	result = usb_control_msg(udev, USB_ENDPOINT_IN | USB_TYPE_STANDARD | USB_RECIP_DEVICE,
 				 USB_REQ_GET_STATUS, 0, 0, (char *)buf, sizeof(buf), 5000);
 	if (result != sizeof(buf)) {
-		printf("usb_control_msg() returned %d (%s)\n", result, usb_strerror());
-		return;
+		warnx("%s/%s/%s: status failed: %s", PATH_USBFS,
+		      dev->bus->dirname, dev->filename, usb_strerror());
+		return 1;
 	}
 
 	printf("%s/%s/%s Status:0x%02X%02X %s powered, remote wakeup %s\n", PATH_USBFS,
 	       dev->bus->dirname, dev->filename, buf[1], buf[0],
 	       (buf[0] & 1) ? "self" : "bus",
 	       (buf[0] & 2) ? "enabled" : "disabled");
+
+	return 0;
 }
 
 /*
@@ -279,21 +286,26 @@ static void status(struct usb_device *dev, struct usb_dev_handle *udev)
  * to the device itself needs an interface claimed, so the kernel drivers
  * can stay bound.
  */
-static void open_each(struct usb_device *list,
-		      void (*op)(struct usb_device *, struct usb_dev_handle *))
+static int open_each(struct usb_device *list,
+		     int (*op)(struct usb_device *, struct usb_dev_handle *))
 {
 	struct usb_dev_handle *udev;
+	int result = 0;
 
 	for (; list; list = list->next) {
 		udev = usb_open(list);
 		if (!udev) {
-			fprintf(stderr, "Failed opening device: %s\n", usb_strerror());
+			warnx("%s/%s/%s: %s", PATH_USBFS,
+			      list->bus->dirname, list->filename, usb_strerror());
+			result = 1;
 			continue;
 		}
 
-		op(list, udev);
+		result |= op(list, udev);
 		usb_close(udev);
 	}
+
+	return result;
 }
 
 static void list_free(struct usb_device *list)
@@ -367,6 +379,7 @@ int main(int argc, char **argv)
 	int vid = 0, pid = 0;
 	int verbose = 0;
 	int debug = 0;
+	int result = 0;
 	int show;
 	int c;
 
@@ -426,18 +439,21 @@ int main(int argc, char **argv)
 	else
 		list = find_devices(vid, pid);
 
+	if (!list)
+		errx(1, "No matching USB device.");
+
 	if (show) {
 		for (dev = list; dev; dev = dev->next)
 			print_device(dev, verbose);
 	} else if (!strcasecmp(cmd, "status")) {
-		open_each(list, status);
+		result = open_each(list, status);
 	} else {
-		open_each(list, reset);
+		result = open_each(list, reset);
 	}
 
 	list_free(list);
 
-	return 0;
+	return result;
 }
 
 /**
