@@ -23,7 +23,6 @@
 #include <errno.h>
 #include <err.h>
 #include <stdlib.h>
-#include <ctype.h>
 #include <string.h>
 #include <usb.h>
 
@@ -98,7 +97,7 @@ static error_t parse_opt(int key, char *arg, struct argp_state *state)
 	return 0;
 }
 
-void print_endpoint(struct usb_endpoint_descriptor *endpoint)
+static void print_endpoint(struct usb_endpoint_descriptor *endpoint)
 {
 	static const char *typeattr[] = { "Control", "Isochronous", "Bulk", "Interrupt" };
 	static const char *syncattr[] = { "None", "Asynchronous", "Adaptive", "Synchronous" };
@@ -135,7 +134,7 @@ void print_endpoint(struct usb_endpoint_descriptor *endpoint)
 	}
 }
 
-void print_altsetting(struct usb_interface_descriptor *interface)
+static void print_altsetting(struct usb_interface_descriptor *interface)
 {
 	int i;
 
@@ -151,7 +150,7 @@ void print_altsetting(struct usb_interface_descriptor *interface)
 		print_endpoint(&interface->endpoint[i]);
 }
 
-void print_interface(struct usb_interface *interface)
+static void print_interface(struct usb_interface *interface)
 {
 	int i;
 
@@ -159,7 +158,7 @@ void print_interface(struct usb_interface *interface)
 		print_altsetting(&interface->altsetting[i]);
 }
 
-void print_configuration(struct usb_config_descriptor *config)
+static void print_configuration(struct usb_config_descriptor *config)
 {
 	int i;
 
@@ -178,11 +177,12 @@ void print_configuration(struct usb_config_descriptor *config)
 		print_interface(&config->interface[i]);
 }
 
-int print_device(struct usb_device *dev, int level, int verbose)
+static void print_device(struct usb_device *dev, int verbose)
 {
 	usb_dev_handle *udev;
 	char description[256];
 	char string[256];
+	char driver[64];
 	int ret, i;
 
 	udev = usb_open(dev);
@@ -204,101 +204,76 @@ int print_device(struct usb_device *dev, int level, int verbose)
 			ret = snprintf(&description[i], sizeof(description) - i, " - %s", string);
 			i += ret;
 		}
-		{
-#ifdef LIBUSB_HAS_GET_DRIVER_NP
-			char buf[64];
-			int bInterfaceNumber, result;
 
-			bInterfaceNumber = dev->config->interface->altsetting[0].bInterfaceNumber;
-			result = usb_get_driver_np(udev, bInterfaceNumber, buf, 64);
-			if (!result)
-				sprintf(string, "Driver:%s ", buf);
-			else
-				string[0] = 0;
-#else
-			string[0] = 0;
+		string[0] = 0;
+#ifdef LIBUSB_HAS_GET_DRIVER_NP
+		if (!usb_get_driver_np(udev, INTERFACE_NUMBER(dev), driver, sizeof(driver)))
+			snprintf(string, sizeof(string), "Driver:%s ", driver);
 #endif
-		}
 		printf("%s/%s/%s Dev:%d %s%s\n", PATH_USBFS,
 		       dev->bus->dirname, dev->filename,
 		       dev->devnum, string, description);
-	}
-	if (udev && verbose) {
-		if (dev->descriptor.iSerialNumber) {
+
+		if (verbose && dev->descriptor.iSerialNumber) {
 			ret = usb_get_string_simple(udev, dev->descriptor.iSerialNumber,
 						    string, sizeof(string));
 			if (ret > 0)
-				printf("%.*s  Serial Number: %s\n", level * 2,
-				       "                    ", string);
+				printf("  Serial Number: %s\n", string);
 		}
-	}
 
-	if (udev)
 		usb_close(udev);
-
-	if (verbose) {
-		if (!dev->config) {
-			printf("  Couldn't retrieve descriptors\n");
-			return 0;
-		}
-
-		for (i = 0; i < dev->descriptor.bNumConfigurations; i++)
-			print_configuration(&dev->config[i]);
 	}
 
-	return 0;
+	if (!verbose)
+		return;
+
+	if (!dev->config) {
+		printf("  Couldn't retrieve descriptors\n");
+		return;
+	}
+
+	for (i = 0; i < dev->descriptor.bNumConfigurations; i++)
+		print_configuration(&dev->config[i]);
 }
 
-/* Clone dev and add head */
-int list_add_clone(struct usb_device **list, struct usb_device *dev)
+/* Clone dev and add it first in list */
+static void list_add_clone(struct usb_device **list, struct usb_device *dev)
 {
-	struct usb_device *new = calloc(1, sizeof(struct usb_device));
+	struct usb_device *new = malloc(sizeof(*new));
 
 	if (!new)
 		errx(ENOMEM, "Yikes! No memory ... bailing out.");
 
-	/* Found a match, clone and put it on the list */
-	bcopy(dev, new, sizeof(struct usb_device));
-	new->prev = new->next = NULL;
-
-	if (!*list) {
-		*list = new;
-	} else {
-		new->next     = *list;
+	*new = *dev;
+	new->prev = NULL;
+	new->next = *list;
+	if (*list)
 		(*list)->prev = new;
-		*list         = new;
-	}
-
-	return 0;
+	*list = new;
 }
 
-struct usb_device *find_devices(int vid, int pid, int did)
+/* A VID of zero matches all devices, a PID of zero all from that vendor */
+static struct usb_device *find_devices(int vid, int pid)
 {
 	struct usb_bus *bus;
+	struct usb_device *dev;
 	struct usb_device *head = NULL;
 
-	usb_find_busses();
-	usb_find_devices();
-
 	for (bus = usb_busses; bus; bus = bus->next) {
-		struct usb_device *dev;
-
 		for (dev = bus->devices; dev; dev = dev->next) {
-			/* Add if VID/PID matches dev, or
-			 * if VID matches dev and PID is unset, or
-			 * if both VID and PID are unset.
-			 */
-			if ((dev->descriptor.idVendor == vid && dev->descriptor.idProduct == pid)
-			    || (dev->descriptor.idVendor == vid && pid == 0)
-			    || (vid == 0 && pid == 0))
-				list_add_clone(&head, dev);
+			if (vid && dev->descriptor.idVendor != vid)
+				continue;
+			if (pid && dev->descriptor.idProduct != pid)
+				continue;
+
+			list_add_clone(&head, dev);
 		}
 	}
 
 	return head;
 }
 
-struct usb_device *locate_device(char *path)
+static struct usb_device *locate_device(char *path)
 {
 	struct usb_device *dev = NULL;
 	struct usb_device *match = get_usb_device(path);
@@ -311,120 +286,65 @@ struct usb_device *locate_device(char *path)
 	return dev;
 }
 
-int reset(struct usb_device *list, int verbose)
+static void reset(struct usb_device *dev, struct usb_dev_handle *udev)
 {
-	int result = 0;
-	struct usb_dev_handle *udev;
-
-	while (list) {
-		udev = usb_claim_device(list);
-		if (!udev) {
-			fprintf(stderr, "Failed claiming device: %s\n", usb_strerror());
-		} else {
-			printf("Resetting ... ");
-			if ((result = usb_reset(udev)))
-				perror("Failed");
-			else
-				printf("OK\n");
-
-			usb_release_device(udev);
-		}
-
-		list = list->next;
-	}
-
-	return result;
+	printf("Resetting ... ");
+	if (usb_reset(udev))
+		perror("Failed");
+	else
+		printf("OK\n");
 }
 
-/* Query device status using simple control ep */
-int status(struct usb_device *list, int verbose)
+/* Standard GET_STATUS, every device answers it on ep0 */
+static void status(struct usb_device *dev, struct usb_dev_handle *udev)
 {
-	int result;
 	unsigned char buf[2];
+	int result;
+
+	result = usb_control_msg(udev, USB_ENDPOINT_IN | USB_TYPE_STANDARD | USB_RECIP_DEVICE,
+				 USB_REQ_GET_STATUS, 0, 0, (char *)buf, sizeof(buf), 5000);
+	if (result != sizeof(buf)) {
+		printf("usb_control_msg() returned %d (%s)\n", result, usb_strerror());
+		return;
+	}
+
+	printf("%s/%s/%s Status:0x%02X%02X %s powered, remote wakeup %s\n", PATH_USBFS,
+	       dev->bus->dirname, dev->filename, buf[1], buf[0],
+	       (buf[0] & 1) ? "self" : "bus",
+	       (buf[0] & 2) ? "enabled" : "disabled");
+}
+
+/* Run op on each device in list, with the device claimed */
+static void claim_each(struct usb_device *list,
+		       void (*op)(struct usb_device *, struct usb_dev_handle *))
+{
 	struct usb_dev_handle *udev;
 
-	while (list) {
+	for (; list; list = list->next) {
 		udev = usb_claim_device(list);
 		if (!udev) {
 			fprintf(stderr, "Failed claiming device: %s\n", usb_strerror());
-		} else {
-			/* Standard GET_STATUS, every device answers it on ep0 */
-			result = usb_control_msg(udev, USB_ENDPOINT_IN | USB_TYPE_STANDARD | USB_RECIP_DEVICE,
-						 USB_REQ_GET_STATUS, 0, 0, (char *)buf, sizeof(buf), 5000);
-			if (result != sizeof(buf))
-				printf("usb_control_msg() returned %d (%s)\n", result, usb_strerror());
-			else
-				printf("%s/%s/%s Status:0x%02X%02X %s powered, remote wakeup %s\n", PATH_USBFS,
-				       list->bus->dirname, list->filename, buf[1], buf[0],
-				       (buf[0] & 1) ? "self" : "bus",
-				       (buf[0] & 2) ? "enabled" : "disabled");
-
-			usb_release_device(udev);
+			continue;
 		}
 
-		list = list->next;
+		op(list, udev);
+		usb_release_device(udev);
 	}
-
-	return 0;
 }
 
-/* Display device information */
-int display(struct usb_device *list, int verbose)
+static void list_free(struct usb_device *list)
 {
-	while (list) {
-		print_device(list, 0, verbose);
-		list = list->next;
+	struct usb_device *next;
+
+	for (; list; list = next) {
+		next = list->next;
+		free(list);
 	}
-
-	return 0;
-}
-
-int list_free(struct usb_device *list)
-{
-	struct usb_device *dev;
-
-	while (list) {
-		dev = list;
-		list = dev->next;
-
-		free(dev);
-	}
-
-	return 0;
-}
-
-typedef enum {DISPLAY = 0, STATUS, RESET} op_t;
-
-typedef struct {
-	char *command;
-	op_t  cmd;
-} cmd_t;
-
-cmd_t command_map[] = {
-	{"DISPLAY", DISPLAY},
-	{"SHOW", DISPLAY},
-	{"STATUS", STATUS},
-	{"RESET", RESET},
-};
-
-#define ARRAY_SIZE(a) sizeof((a)) / sizeof((a)[0])
-
-int map_command_to_cmd(char *command)
-{
-	int i;
-
-	for (i = 0; i < ARRAY_SIZE(command_map); i++) {
-		if (!strcasecmp(command_map[i].command, command))
-			return command_map[i].cmd;
-	}
-
-	return -1;
 }
 
 int main(int argc, char **argv)
 {
-	int cmd;
-	struct usb_device *list;
+	struct usb_device *list, *dev;
 	struct arguments arg;
 	/* Our argp parser. */
 	static struct argp argp = { options, parse_opt, args_doc, doc };
@@ -434,40 +354,30 @@ int main(int argc, char **argv)
 	arg.vid     = 0;
 	arg.pid     = 0;
 	arg.path    = getenv("DEVICE");
-	arg.cmd[0]  = "DISPLAY";
+	arg.cmd[0]  = "show";
 
 	/* Parse our arguments; every option seen by `parse_opt' will
 	   be reflected in `arguments'. */
 	argp_parse(&argp, argc, argv, 0, 0, &arg);
 
 	usb_init();
-
-	cmd = map_command_to_cmd(arg.cmd[0]);
-	if (cmd < 0)
-		errx(EINVAL, "%s: no such command, try --help.", arg.cmd[0]);
-
 	usb_find_busses();
 	usb_find_devices();
 
 	if (arg.path)
 		list = locate_device(arg.path);
 	else
-		list = find_devices(arg.vid, arg.pid, 0);
+		list = find_devices(arg.vid, arg.pid);
 
-	switch (cmd) {
-	case STATUS:
-		status(list, arg.verbose);
-		break;
-
-	case RESET:
-		reset(list, arg.verbose);
-		break;
-
-	case DISPLAY:
-	default:
-		/* Read usb_device_descriptor and print it out. */
-		display(list, arg.verbose);
-		break;
+	if (!strcasecmp(arg.cmd[0], "show") || !strcasecmp(arg.cmd[0], "display")) {
+		for (dev = list; dev; dev = dev->next)
+			print_device(dev, arg.verbose);
+	} else if (!strcasecmp(arg.cmd[0], "status")) {
+		claim_each(list, status);
+	} else if (!strcasecmp(arg.cmd[0], "reset")) {
+		claim_each(list, reset);
+	} else {
+		errx(EINVAL, "%s: no such command, try --help.", arg.cmd[0]);
 	}
 
 	list_free(list);
