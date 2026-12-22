@@ -53,7 +53,7 @@ static struct argp_option options[] =
 struct arguments
 {
       char *cmd[1];
-      int silent, verbose;
+      int verbose;
       int vid, pid;
       char *path;
 };
@@ -69,53 +69,17 @@ parse_opt (int key, char *arg, struct argp_state *state)
 
    switch (key)
    {
-      case 'q': case 's':
-         args->silent = 1;
-         break;
-
       case 'v':
          args->verbose ++;
          usb_set_debug (args->verbose);
          break;
 
       case 'd':
-#if 0
-         /* Either VID/PID or only a VID */
-         tmp = strtok (arg, "/\0");
-         if (tmp)
-         {
-            /* Convert one record, abort on error. */
-            if (1 != sscanf (tmp, "0x%X", &args->vid))
-            {
-               errx (EINVAL, "%s is not a valid VID.", arg);
-            }
-
-            /* PID is actually optional. */
-            tmp = strtok (NULL, "\0");
-            if (tmp)
-            {
-               /* Convert one record, abort on error. */
-               if (1 != sscanf (tmp, "0x%X", &args->pid))
-               {
-                  errx (EINVAL, "%s is not a valid PID.", arg);
-               }
-            }
-            else
-            {
-               printf ("No PID given, will result in listing ALL devices for that vendor.\n");
-            }
-         }
-         else
-         {
-            errx (EINVAL, "%s is not a valid VID/PID pair.", arg);
-         }
-#else
          /* Alternative implementation, stolen from lsusb */
          tmp = strchr (arg, '/');
          if (tmp) *tmp++ = 0;
          args->vid = strtoul (arg, NULL, 0);
          if (tmp) args->pid = strtoul (tmp, NULL, 0);
-#endif
          break;
 
       case 'D':
@@ -129,13 +93,6 @@ parse_opt (int key, char *arg, struct argp_state *state)
 
          args->cmd[state->arg_num] = arg;
 
-         break;
-
-      case ARGP_KEY_END:
-         break;
-         if (state->arg_num < 1)
-            /* Not enough arguments. */
-            argp_usage (state);
          break;
 
       default:
@@ -226,64 +183,6 @@ void print_configuration(struct usb_config_descriptor *config)
     print_interface(&config->interface[i]);
 }
 
-int print_device_orig(struct usb_device *dev, int level, int verbose)
-{
-  usb_dev_handle *udev;
-  char description[256];
-  char string[256];
-  int ret, i;
-
-  udev = usb_open(dev);
-  if (udev)
-  {
-     i = snprintf(description, sizeof(description), "%04X/%04X",
-                  dev->descriptor.idVendor, dev->descriptor.idProduct);
-
-     ret = usb_get_string_simple(udev, dev->descriptor.iManufacturer, string, sizeof(string));
-     if (ret > 0)
-     {
-        ret = snprintf(&description[i], sizeof(description) - i, " - %s", string);
-        i += ret;
-     }
-
-     ret = usb_get_string_simple(udev, dev->descriptor.iProduct, string, sizeof(string));
-     if (ret > 0)
-     {
-        ret = snprintf(&description[i], sizeof(description) - i, " %s", string);
-        i += ret;
-     }
-
-     printf("%.*sDev #%d: %s\n", level * 2, "                    ", dev->devnum,
-            description);
-  }
-  if (udev && verbose) {
-    if (dev->descriptor.iSerialNumber) {
-      ret = usb_get_string_simple(udev, dev->descriptor.iSerialNumber, string, sizeof(string));
-      if (ret > 0)
-        printf("%.*s  - Serial Number: %s\n", level * 2,
-               "                    ", string);
-    }
-  }
-
-  if (udev)
-    usb_close(udev);
-
-  if (verbose) {
-    if (!dev->config) {
-      printf("  Couldn't retrieve descriptors\n");
-      return 0;
-    }
-
-    for (i = 0; i < dev->descriptor.bNumConfigurations; i++)
-      print_configuration(&dev->config[i]);
-  } else {
-    for (i = 0; i < dev->num_children; i++)
-       print_device_orig(dev->children[i], level + 1, verbose);
-  }
-
-  return 0;
-}
-
 int print_device(struct usb_device *dev, int level, int verbose)
 {
   usb_dev_handle *udev;
@@ -310,17 +209,6 @@ int print_device(struct usb_device *dev, int level, int verbose)
         ret = snprintf(&description[i], sizeof(description) - i, " - %s", string);
         i += ret;
      }
-#if 0
-     printf("%.*sDev #%d: Bus %s Device %s %s\n", level * 2, "                    ",
-            //dev->bus ? "dev->bus->dirname" : "(NULL)", "dev->filename",
-            "BBB", "DDD",
-            dev->devnum,
-            description);
-
-     printf ("Bus: %s Device: %s Dev#%d %s\n", dev->bus->dirname, dev->filename,
-             dev->devnum,
-             description);
-#else
      {
 #ifdef LIBUSB_HAS_GET_DRIVER_NP
         char buf[64];
@@ -339,7 +227,6 @@ int print_device(struct usb_device *dev, int level, int verbose)
      printf ("%s/%s/%s Dev:%d %s%s\n", PATH_USBFS,
              dev->bus->dirname, dev->filename,
              dev->devnum, string, description);
-#endif
   }
   if (udev && verbose) {
      if (dev->descriptor.iSerialNumber) {
@@ -360,29 +247,9 @@ int print_device(struct usb_device *dev, int level, int verbose)
 
     for (i = 0; i < dev->descriptor.bNumConfigurations; i++)
        print_configuration(&dev->config[i]);
-  } else {
-//    for (i = 0; i < dev->num_children; i++)
-//       print_device(dev->children[i], level + 1, verbose);
   }
 
   return 0;
-}
-
-void print_devices (int verbose)
-{
-  struct usb_bus *bus;
-
-  for (bus = usb_busses; bus; bus = bus->next)
-  {
-     if (bus->root_dev && !verbose)
-        print_device(bus->root_dev, 0, verbose);
-     else {
-        struct usb_device *dev;
-
-        for (dev = bus->devices; dev; dev = dev->next)
-           print_device(dev, 0, verbose);
-     }
-  }
 }
 
 /* Clone dev and add head */
@@ -420,8 +287,6 @@ struct usb_device *find_devices (int vid, int pid, int did)
 
   usb_find_busses();
   usb_find_devices();
-
-  //printf ("%s() - Searching for 0x%04X/0x%04X\n", __FUNCTION__, vid, pid);
 
   for (bus = usb_busses; bus; bus = bus->next)
   {
@@ -474,7 +339,6 @@ int reset (struct usb_device *list, int verbose)
       }
       else
       {
-         //print_device (dev, 0, verbose);
          printf ("Resetting ... ");
          if ((result = usb_reset (udev)))
          {
@@ -598,7 +462,6 @@ int main (int argc, char **argv)
    static struct argp argp = { options, parse_opt, args_doc, doc };
 
    /* Default values. */
-   arg.silent  = 0;
    arg.verbose = 0;
    arg.vid     = 0;
    arg.pid     = 0;
@@ -620,23 +483,14 @@ int main (int argc, char **argv)
    usb_find_busses();
    usb_find_devices();
 
-   //print_devices ();
-   //find_device (atoi(argv[1]), atoi(argv[2]), 0);
-   //list = find_devices (0xE6E6, 0x201, 0);
    if (arg.path)
    {
       list = locate_device (arg.path);
    }
-   else// if (arg.vid)
+   else
    {
       list = find_devices (arg.vid, arg.pid, 0);
    }
-#if 0
-   else // (!arg.path && !arg.vid)
-   {
-      errx(EINVAL, "You must specify a device path or VID[/PID] device match.");
-   }
-#endif
 
    switch (cmd)
    {
