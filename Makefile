@@ -1,5 +1,5 @@
 # Builds usbctl
-# Copyright (C) 2005 Joachim Nilsson <jocke()vmlinux!org>
+# Copyright (C) 2005-2026  Joachim Wiberg <troglobit@gmail.com>
 # Free to use under the terms of the GNU General Public License.
 
 NAME      = usbctl

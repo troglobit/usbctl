@@ -74,4 +74,4 @@ License
 Licensed under the GNU General Public License, version 2 or later, at
 your option.  See the file [LICENSE](LICENSE) for details.
 
-Written by Joachim Nilsson <jocke()vmlinux!org>
+Written by Joachim Wiberg <troglobit@gmail.com>
