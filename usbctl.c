@@ -29,8 +29,6 @@
 
 #include "usbmisc.h"
 
-#define VERSION "0.1"
-
 /* Character device major of USB device nodes, see devices.txt in the kernel */
 #define USB_DEVICE_MAJOR 189
 

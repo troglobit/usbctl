@@ -1,0 +1,95 @@
+.TH USBCTL 1 "December 2026" "usbctl 0.1" "User Commands"
+.SH NAME
+usbctl \- show, query the status of, or reset USB devices
+.SH SYNOPSIS
+.B usbctl
+.RB [ \-hvVx ]
+.RB [ \-d
+.IR VID [/ PID ]]
+.RB [ \-D
+.IR PATH ]
+.RB [ SHOW | RESET | STATUS ]
+.SH DESCRIPTION
+.B usbctl
+operates on USB devices from user space.  The command is case
+insensitive and defaults to
+.BR SHOW .
+.TP
+.B SHOW
+List devices with their device node, driver, vendor and product ID,
+and the manufacturer and product strings when they can be read.
+Without a device selected, all devices are listed.
+.TP
+.B RESET
+Reset the device.  The kernel driver stays bound to it.
+.TP
+.B STATUS
+Send a standard GET_STATUS request to the device and show if it is bus
+or self powered, and if remote wakeup is enabled.
+.PP
+.B RESET
+and
+.B STATUS
+always need a device to operate on, selected with
+.BR \-d ,
+.BR \-D ,
+or the environment variable
+.BR DEVICE .
+They also need write access to the device node, which usually means
+root.
+.SH OPTIONS
+.TP
+.BI "\-d, \-\-find=" VID\fR[/\fIPID\fR]
+Operate on all devices that match the vendor ID, and the product ID if
+given.  The IDs are hexadecimal, with or without a leading 0x.  The
+.IR VID : PID
+form that
+.BR lsusb (8)
+prints is accepted as well.
+.TP
+.BI "\-D, \-\-device=" PATH
+Operate on the device with this device node,
+.IR /dev/bus/usb/BBB/DDD .
+.TP
+.B "\-v, \-\-verbose"
+Also show the serial number and the configuration, interface and
+endpoint descriptors.
+.TP
+.B "\-x, \-\-debug"
+Enable debug messages from libusb.  Repeat for more.
+.TP
+.B "\-h, \-\-help"
+Show a summary of the options and exit.
+.TP
+.B "\-V, \-\-version"
+Show the program version and exit.
+.SH ENVIRONMENT
+.TP
+.B DEVICE
+Device node to operate on when neither
+.B \-d
+nor
+.B \-D
+is given.  This is what the old hotplug scripts were handed.  It is
+ignored unless it names a USB device node.
+.SH EXIT STATUS
+Zero on success.  Non-zero if no device matched, or if the operation
+failed on any of the matching devices.
+.SH EXAMPLES
+List all devices:
+.PP
+.RS
+.B usbctl
+.RE
+.PP
+Reset all devices from one vendor, or a single device:
+.PP
+.RS
+.B usbctl \-d 1a86 reset
+.br
+.B usbctl \-D /dev/bus/usb/003/041 reset
+.RE
+.SH SEE ALSO
+.BR lsusb (8)
+.SH BUGS
+Report bugs at https://github.com/troglobit/usbctl/issues

@@ -59,6 +59,10 @@ Debian, Ubuntu and Linux Mint systems:
 
     $ sudo apt install build-essential libusb-dev
     $ make
+    $ sudo make install
+
+This installs to `/usr/local`, use `prefix=/usr` to change that.
+`DESTDIR` is supported for packaging.
 
 On Fedora the package is called `libusb-compat-0.1-devel`, on Arch Linux
 `libusb-compat`.  These are wrappers around libusb 1.0 and have not been

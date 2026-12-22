@@ -1,0 +1,4 @@
+*.o
+*~
+/usbctl
+/usbctl-*.tar.gz
