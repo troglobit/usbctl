@@ -41,14 +41,18 @@ static int readlink_recursive(const char *path, char *buf, size_t bufsize)
                 buf[ret] = 0;
                 if (*buf != '/')
                 {
-                        strncpy(temp, path, sizeof(temp));
+                        strncpy(temp, path, sizeof(temp) - 1);
+                        temp[sizeof(temp) - 1] = 0;
                         ptemp = temp + strlen(temp);
                         while (*ptemp != '/' && ptemp != temp) ptemp--;
                         ptemp++;
                         strncpy(ptemp, buf, bufsize + temp - ptemp);
                 }
                 else
-                        strncpy(temp, buf, sizeof(temp));
+                {
+                        strncpy(temp, buf, sizeof(temp) - 1);
+                        temp[sizeof(temp) - 1] = 0;
+                }
                 return readlink_recursive(temp, buf, bufsize);
         }
         else {
@@ -71,7 +75,8 @@ static char *get_absolute_path(const char *path, char *result, size_t result_siz
 
         if (*ppath != '/')
         {
-                getcwd(result, result_size);
+                if (!getcwd(result, result_size))
+                        return NULL;
                 presult += strlen(result);
                 result_size -= strlen(result);
 
@@ -116,13 +121,17 @@ struct usb_device *get_usb_device(const char *path)
         struct usb_device *dev;
         char device_path[PATH_MAX + 1];
         char absolute_path[PATH_MAX + 1];
+        int len;
 
         readlink_recursive(path, device_path, sizeof(device_path));
-        get_absolute_path(device_path, absolute_path, sizeof(absolute_path));
+        if (!get_absolute_path(device_path, absolute_path, sizeof(absolute_path)))
+                return NULL;
 
         for (bus = usb_busses; bus; bus = bus->next) {
         for (dev = bus->devices; dev; dev = dev->next) {
-                        snprintf(device_path, sizeof(device_path), "%s/%s/%s", procbususb, bus->dirname, dev->filename);
+                        len = snprintf(device_path, sizeof(device_path), "%s/%s/%s", procbususb, bus->dirname, dev->filename);
+                        if (len < 0 || (size_t)len >= sizeof(device_path))
+                                continue;
                         if (!strcmp(device_path, absolute_path))
                                 return dev;
                 }
