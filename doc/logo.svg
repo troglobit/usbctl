@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<rect width="512" height="512" rx="56" fill="#20262e"/>
+<g transform="translate(96 110)"><g fill="none" stroke="#e6e1d6" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M40 80 H262"/>
+  <path d="M96 80 L136 34 H190"/>
+  <path d="M150 80 L190 126 H232"/>
+  <circle cx="26" cy="80" r="16" fill="#e6e1d6" stroke="none"/>
+  <circle cx="204" cy="34" r="13" fill="#d9903d" stroke="none"/>
+  <rect x="232" y="114" width="24" height="24" fill="#e6e1d6" stroke="none"/>
+  <path d="M262 62 L298 80 L262 98 Z" fill="#e6e1d6"/>
+</g></g>
+<text x="256" y="388" text-anchor="middle" font-family="DejaVu Sans Mono, Liberation Mono, monospace"
+      font-weight="bold" font-size="84" fill="#e6e1d6">usbctl</text>
+</svg>

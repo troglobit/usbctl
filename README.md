@@ -1,6 +1,8 @@
 usbctl
 ======
 
+<img align="right" src="doc/logo.png" alt="usbctl logo" width="200">
+
 A user space tool to operate on USB devices: list them, query their
 status, and reset them.
 
