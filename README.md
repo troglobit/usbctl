@@ -20,7 +20,8 @@ Usage
 | `-d, --find=VID[/PID]`   | Operate on all devices matching vendor/product |
 | `-D, --device=PATH`      | Operate on `/dev/bus/usb/BBB/DDD`              |
 | `-v, --verbose`          | Verbose output, also dumps device descriptors  |
-| `-?, --help`             | Show help text                                 |
+| `-h, --help`             | Show help text                                 |
+| `-V, --version`          | Show program version                           |
 
 The command is case insensitive and defaults to `SHOW`.  Without `-d`
 or `-D`, and with no `DEVICE` set in the environment, `usbctl` operates
@@ -46,9 +47,8 @@ devices you can open for writing.
 Building
 --------
 
-usbctl uses the old libusb 0.1 API, `<usb.h>`, not libusb 1.0.  It also
-needs GNU argp, which is part of glibc.  On Debian, Ubuntu and Linux
-Mint systems:
+usbctl uses the old libusb 0.1 API, `<usb.h>`, not libusb 1.0.  On
+Debian, Ubuntu and Linux Mint systems:
 
     $ sudo apt install build-essential libusb-dev
     $ make

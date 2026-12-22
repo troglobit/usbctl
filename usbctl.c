@@ -18,10 +18,10 @@
  * Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-#include <argp.h>
-#include <stdio.h>
-#include <errno.h>
 #include <err.h>
+#include <errno.h>
+#include <getopt.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <usb.h>
@@ -29,72 +29,25 @@
 #include "usbmisc.h"
 #include "usbext.h"
 
-const char *argp_program_version = "usbctl 0.1";
-const char *argp_program_bug_address = "<troglobit@gmail.com>";
+#define VERSION "0.1"
 
-static char doc[] =
-	"Show, query the status of, or reset USB devices.\n"
-	"The command is case insensitive and defaults to SHOW.";
-
-static char args_doc[] = "[SHOW|RESET|STATUS]";
-
-/* initialise an argp_option struct with the options we except */
-static struct argp_option options[] = {
-	{"verbose", 'v', 0,           0, "Produce verbose output" },
-	{"device",  'D', "PATH",      0, "Operate on this device, /dev/bus/usb/BBB/DDD, instead of $DEVICE" },
-	{"find",    'd', "VID[/PID]", 0, "Operate on a list of devices matching VendorID/DeviceID"},
-	{ 0 }
-};
-
-/* Used by `main' to communicate with `parse_opt'. */
-struct arguments {
-	char *cmd[1];
-	int verbose;
-	int vid, pid;
-	char *path;
-};
-
-/* Parse a single option. */
-static error_t parse_opt(int key, char *arg, struct argp_state *state)
+static int usage(int code)
 {
-	char *tmp;
-	/* Get the INPUT argument from `argp_parse', which we
-	   know is a pointer to our arguments structure. */
-	struct arguments *args = state->input;
+	printf("Usage: usbctl [OPTION...] [SHOW|RESET|STATUS]\n"
+	       "\n"
+	       "Show, query the status of, or reset USB devices.\n"
+	       "The command is case insensitive and defaults to SHOW.\n"
+	       "\n"
+	       "  -d, --find=VID[/PID]  Operate on all devices matching VendorID/ProductID\n"
+	       "  -D, --device=PATH     Operate on this device, " PATH_USBFS "/BBB/DDD,\n"
+	       "                        instead of $DEVICE\n"
+	       "  -v, --verbose         Produce verbose output\n"
+	       "  -h, --help            Show this help text\n"
+	       "  -V, --version         Show program version\n"
+	       "\n"
+	       "Report bugs to <troglobit@gmail.com>\n");
 
-	switch (key) {
-	case 'v':
-		args->verbose++;
-		usb_set_debug(args->verbose);
-		break;
-
-	case 'd':
-		/* Alternative implementation, stolen from lsusb */
-		tmp = strchr(arg, '/');
-		if (tmp)
-			*tmp++ = 0;
-		args->vid = strtoul(arg, NULL, 0);
-		if (tmp)
-			args->pid = strtoul(tmp, NULL, 0);
-		break;
-
-	case 'D':
-		args->path = arg;
-		break;
-
-	case ARGP_KEY_ARG:
-		if (state->arg_num >= 1)
-			/* Too many arguments. */
-			argp_usage(state);
-
-		args->cmd[state->arg_num] = arg;
-		break;
-
-	default:
-		return ARGP_ERR_UNKNOWN;
-	}
-
-	return 0;
+	return code;
 }
 
 static void print_endpoint(struct usb_endpoint_descriptor *endpoint)
@@ -344,40 +297,73 @@ static void list_free(struct usb_device *list)
 
 int main(int argc, char **argv)
 {
+	static const struct option long_options[] = {
+		{ "find",    required_argument, NULL, 'd' },
+		{ "device",  required_argument, NULL, 'D' },
+		{ "verbose", no_argument,       NULL, 'v' },
+		{ "help",    no_argument,       NULL, 'h' },
+		{ "version", no_argument,       NULL, 'V' },
+		{ NULL, 0, NULL, 0 }
+	};
 	struct usb_device *list, *dev;
-	struct arguments arg;
-	/* Our argp parser. */
-	static struct argp argp = { options, parse_opt, args_doc, doc };
+	char *path = getenv("DEVICE");
+	char *cmd = "show";
+	int vid = 0, pid = 0;
+	int verbose = 0;
+	char *ptr;
+	int c;
 
-	/* Default values. */
-	arg.verbose = 0;
-	arg.vid     = 0;
-	arg.pid     = 0;
-	arg.path    = getenv("DEVICE");
-	arg.cmd[0]  = "show";
+	while ((c = getopt_long(argc, argv, "d:D:hvV", long_options, NULL)) != -1) {
+		switch (c) {
+		case 'd':
+			vid = strtoul(optarg, &ptr, 0);
+			if (*ptr == '/')
+				pid = strtoul(ptr + 1, NULL, 0);
+			break;
 
-	/* Parse our arguments; every option seen by `parse_opt' will
-	   be reflected in `arguments'. */
-	argp_parse(&argp, argc, argv, 0, 0, &arg);
+		case 'D':
+			path = optarg;
+			break;
+
+		case 'h':
+			return usage(0);
+
+		case 'v':
+			usb_set_debug(++verbose);
+			break;
+
+		case 'V':
+			puts("usbctl " VERSION);
+			return 0;
+
+		default:
+			return usage(1);
+		}
+	}
+
+	if (optind < argc)
+		cmd = argv[optind++];
+	if (optind < argc)
+		return usage(1);
 
 	usb_init();
 	usb_find_busses();
 	usb_find_devices();
 
-	if (arg.path)
-		list = locate_device(arg.path);
+	if (path)
+		list = locate_device(path);
 	else
-		list = find_devices(arg.vid, arg.pid);
+		list = find_devices(vid, pid);
 
-	if (!strcasecmp(arg.cmd[0], "show") || !strcasecmp(arg.cmd[0], "display")) {
+	if (!strcasecmp(cmd, "show") || !strcasecmp(cmd, "display")) {
 		for (dev = list; dev; dev = dev->next)
-			print_device(dev, arg.verbose);
-	} else if (!strcasecmp(arg.cmd[0], "status")) {
+			print_device(dev, verbose);
+	} else if (!strcasecmp(cmd, "status")) {
 		claim_each(list, status);
-	} else if (!strcasecmp(arg.cmd[0], "reset")) {
+	} else if (!strcasecmp(cmd, "reset")) {
 		claim_each(list, reset);
 	} else {
-		errx(EINVAL, "%s: no such command, try --help.", arg.cmd[0]);
+		errx(EINVAL, "%s: no such command, try --help.", cmd);
 	}
 
 	list_free(list);
