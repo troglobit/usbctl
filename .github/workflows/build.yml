@@ -1,0 +1,41 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build with ${{ matrix.compiler }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+    env:
+      CC: ${{ matrix.compiler }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libusb-dev
+      - name: Build
+        run: make CFLAGS="-O2 -Werror"
+      - name: Smoke test
+        run: |
+          ./usbctl --version
+          ./usbctl --help
+          # No device selected, or a bogus one, must be refused
+          if ./usbctl reset; then exit 1; fi
+          if ./usbctl -d bogus; then exit 1; fi
+      - name: Install
+        run: |
+          make install DESTDIR=/tmp/inst prefix=/usr
+          test -x /tmp/inst/usr/bin/usbctl
+          test -f /tmp/inst/usr/share/man/man1/usbctl.1

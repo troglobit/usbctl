@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libusb-dev
+      - name: Check that the tag matches the version
+        run: |
+          version=$(sed -n 's/^VERSION *= *//p' Makefile)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match VERSION $version in Makefile"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_ENV"
+      - name: Build
+        run: make CFLAGS="-O2 -Werror"
+      - name: Create tarball
+        run: |
+          make dist
+          sha256sum "usbctl-$version.tar.gz" > "usbctl-$version.tar.gz.sha256"
+      - name: Extract release notes
+        run: |
+          # Section of ChangeLog.md for this version, without its heading
+          awk -v tag="$GITHUB_REF_NAME" '
+            $1 == "[" tag "][]"  { found = 1; getline; next }
+            found && /^\[v[0-9]/ { exit }
+            found                { print }
+          ' ChangeLog.md > release.md
+          test -s release.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "usbctl $GITHUB_REF_NAME" \
+            --notes-file release.md \
+            "usbctl-$version.tar.gz" "usbctl-$version.tar.gz.sha256"
