@@ -449,8 +449,14 @@ struct usb_device *find_devices (int vid, int pid, int did)
 struct usb_device *locate_device (char *path)
 {
    struct usb_device *dev = NULL;
+   struct usb_device *match = get_usb_device (path);
 
-   list_add_clone (&dev, get_usb_device (path));
+   if (!match)
+   {
+      errx (ENODEV, "%s: no such USB device.", path);
+   }
+
+   list_add_clone (&dev, match);
 
    return dev;
 }
