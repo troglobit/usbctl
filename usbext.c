@@ -38,8 +38,9 @@ struct usb_dev_handle *usb_claim_device (struct usb_device *dev)
    if (udev)
    {
 #ifdef LIBUSB_HAS_GET_DRIVER_NP
+      /* ENODATA means no driver is bound, nothing to detach */
       result = usb_detach_kernel_driver_np (udev, INTERFACE_NUMBER(dev));
-      if (result) goto exit;
+      if (result && result != -ENODATA) goto exit;
 #endif
       result = usb_claim_interface (udev, INTERFACE_NUMBER(dev));
       if (result) goto exit;
