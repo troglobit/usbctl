@@ -19,16 +19,20 @@
  */
 
 #include <err.h>
-#include <errno.h>
 #include <getopt.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <usb.h>
 
 #include "usbmisc.h"
 
 #define VERSION "0.1"
+
+/* Character device major of USB device nodes, see devices.txt in the kernel */
+#define USB_DEVICE_MAJOR 189
 
 static int usage(int code)
 {
@@ -36,10 +40,10 @@ static int usage(int code)
 	       "\n"
 	       "Show, query the status of, or reset USB devices.\n"
 	       "The command is case insensitive and defaults to SHOW.\n"
+	       "RESET and STATUS need a device: -d, -D, or a device node in $DEVICE.\n"
 	       "\n"
 	       "  -d, --find=VID[/PID]  Operate on all devices matching VendorID/ProductID\n"
-	       "  -D, --device=PATH     Operate on this device, " PATH_USBFS "/BBB/DDD,\n"
-	       "                        instead of $DEVICE\n"
+	       "  -D, --device=PATH     Operate on this device, " PATH_USBFS "/BBB/DDD\n"
 	       "  -v, --verbose         Also show serial number and descriptors\n"
 	       "  -x, --debug           Enable libusb debug messages, repeat for more\n"
 	       "  -h, --help            Show this help text\n"
@@ -198,7 +202,7 @@ static void list_add_clone(struct usb_device **list, struct usb_device *dev)
 	struct usb_device *new = malloc(sizeof(*new));
 
 	if (!new)
-		errx(ENOMEM, "Yikes! No memory ... bailing out.");
+		err(1, "Failed allocating memory");
 
 	*new = *dev;
 	new->prev = NULL;
@@ -235,7 +239,7 @@ static struct usb_device *locate_device(char *path)
 	struct usb_device *match = get_usb_device(path);
 
 	if (!match)
-		errx(ENODEV, "%s: no such USB device.", path);
+		errx(1, "%s: no such USB device.", path);
 
 	list_add_clone(&dev, match);
 
@@ -302,6 +306,50 @@ static void list_free(struct usb_device *list)
 	}
 }
 
+/* Parse hex VID[/PID], also accepts the VID:PID form that lsusb prints */
+static int parse_id(char *arg, int *vid, int *pid)
+{
+	unsigned long val;
+	char *end;
+
+	val = strtoul(arg, &end, 16);
+	if (end == arg || val == 0 || val > 0xffff)
+		return -1;
+	*vid = val;
+
+	if (*end == 0)
+		return 0;
+	if (*end != '/' && *end != ':')
+		return -1;
+
+	arg = end + 1;
+	val = strtoul(arg, &end, 16);
+	if (end == arg || *end != 0 || val > 0xffff)
+		return -1;
+	*pid = val;
+
+	return 0;
+}
+
+/*
+ * $DEVICE is how hotplug scripts were told which device to act on.  The
+ * name is generic enough to be in the environment for other reasons, so
+ * only trust it when it names a USB device node.
+ */
+static char *env_device(void)
+{
+	char *path;
+	struct stat st;
+
+	path = getenv("DEVICE");
+	if (!path || stat(path, &st))
+		return NULL;
+	if (!S_ISCHR(st.st_mode) || major(st.st_rdev) != USB_DEVICE_MAJOR)
+		return NULL;
+
+	return path;
+}
+
 int main(int argc, char **argv)
 {
 	static const struct option long_options[] = {
@@ -314,20 +362,19 @@ int main(int argc, char **argv)
 		{ NULL, 0, NULL, 0 }
 	};
 	struct usb_device *list, *dev;
-	char *path = getenv("DEVICE");
+	char *path = NULL;
 	char *cmd = "show";
 	int vid = 0, pid = 0;
 	int verbose = 0;
 	int debug = 0;
-	char *ptr;
+	int show;
 	int c;
 
 	while ((c = getopt_long(argc, argv, "d:D:hvVx", long_options, NULL)) != -1) {
 		switch (c) {
 		case 'd':
-			vid = strtoul(optarg, &ptr, 0);
-			if (*ptr == '/')
-				pid = strtoul(ptr + 1, NULL, 0);
+			if (parse_id(optarg, &vid, &pid))
+				errx(1, "%s: not a valid VID[/PID].", optarg);
 			break;
 
 		case 'D':
@@ -359,6 +406,17 @@ int main(int argc, char **argv)
 	if (optind < argc)
 		return usage(1);
 
+	show = !strcasecmp(cmd, "show") || !strcasecmp(cmd, "display");
+	if (!show && strcasecmp(cmd, "status") && strcasecmp(cmd, "reset"))
+		errx(1, "%s: no such command, try --help.", cmd);
+
+	if (path && vid)
+		errx(1, "Use either -d or -D, not both.");
+	if (!path && !vid)
+		path = env_device();
+	if (!path && !vid && !show)
+		errx(1, "%s needs a device, use -d, -D or $DEVICE.", cmd);
+
 	usb_init();
 	usb_find_busses();
 	usb_find_devices();
@@ -368,15 +426,13 @@ int main(int argc, char **argv)
 	else
 		list = find_devices(vid, pid);
 
-	if (!strcasecmp(cmd, "show") || !strcasecmp(cmd, "display")) {
+	if (show) {
 		for (dev = list; dev; dev = dev->next)
 			print_device(dev, verbose);
 	} else if (!strcasecmp(cmd, "status")) {
 		open_each(list, status);
-	} else if (!strcasecmp(cmd, "reset")) {
-		open_each(list, reset);
 	} else {
-		errx(EINVAL, "%s: no such command, try --help.", cmd);
+		open_each(list, reset);
 	}
 
 	list_free(list);

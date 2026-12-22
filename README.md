@@ -24,9 +24,15 @@ Usage
 | `-h, --help`             | Show help text                                 |
 | `-V, --version`          | Show program version                           |
 
-The command is case insensitive and defaults to `SHOW`.  Without `-d`
-or `-D`, and with no `DEVICE` set in the environment, `usbctl` operates
-on every device it finds.
+The command is case insensitive and defaults to `SHOW`, which lists all
+devices unless one is selected.  `RESET` and `STATUS` always need a
+device: `-d`, `-D`, or the environment variable `DEVICE`.
+
+The vendor and product ID are hexadecimal, with or without a leading
+`0x`.  The `VID:PID` form that `lsusb` prints works as well.
+
+`DEVICE` is what the old hotplug scripts were given.  It is used when
+neither `-d` nor `-D` is given, and only if it names a USB device node.
 
 List all devices:
 
