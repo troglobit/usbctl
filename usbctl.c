@@ -45,7 +45,7 @@ static char args_doc[] = "[SHOW|RESET|STATUS]";
 static struct argp_option options[] =
   {
     {"verbose", 'v', 0,           0, "Produce verbose output" },
-    {"device",  'D', "PATH",      0, "Operate on this device, /proc/bus/usb/BBB/DDD ,instead of $DEVICE" },
+    {"device",  'D', "PATH",      0, "Operate on this device, /dev/bus/usb/BBB/DDD, instead of $DEVICE" },
     {"find",    'd', "VID[/PID]", 0, "Operate on a list of devices matching VendorID/DeviceID"},
     { 0 }
   };

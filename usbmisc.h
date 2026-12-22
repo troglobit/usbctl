@@ -23,7 +23,7 @@
 
 #include <usb.h>
 
-#define PATH_USBFS "/proc/bus/usb"
+#define PATH_USBFS "/dev/bus/usb"
 
 extern struct usb_device *get_usb_device(const char *path);
 
