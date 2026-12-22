@@ -1,30 +1,24 @@
-# Builds usbctl and libs.
-# Heavy use of implicit rules.
+# Builds usbctl
 # Copyright (C) 2005 Joachim Nilsson <jocke()vmlinux!org>
 # Free to use under the terms of the GNU General Public License.
 
-AR      = @ar
-ARFLAGS = crus
+CFLAGS   ?= -g -O2
+CPPFLAGS += -Wall -I.
+LDLIBS   += -lusb
 
-CC      = @gcc-2.95
-CLAGS   = -g -fPIC
-CPPFLAGS= -Wall -I.
-LDFLAGS = -static -L.
-LDLIBS  = -lnsl -lm -lc -lusb -lusbctl
+APPS      = usbctl
+OBJS      = usbctl.o usbmisc.o usbext.o
+JUNK      = *~ $(OBJS) $(APPS)
 
-RM      = @rm -f
+all: $(APPS)
 
-APPS    = usbctl
-LIBOBJS = usbmisc.o usbext.o
-LIB     = libusbctl
-LIBS    = $(addprefix $(LIB), .so .a)
-JUNK    = *~ semantic.cache $(APPS) $(LIBS)
+usbctl: $(OBJS)
 
-all: $(LIBS)($(LIBOBJS)) $(APPS)
-	@upx -qqq $(APPS)
-
-$(LIB).so: $(LIBOBJS)
-	$(CC) -shared $^ -o $@
+usbctl.o: usbmisc.h usbext.h
+usbext.o: usbext.h error.h
+usbmisc.o: usbmisc.h
 
 clean:
 	$(RM) $(JUNK)
+
+.PHONY: all clean
