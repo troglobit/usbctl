@@ -23,8 +23,10 @@ List devices with their device node, port, driver, vendor and product
 ID, and the manufacturer and product strings if it has them.
 Without a device selected, all devices are listed.
 .It Cm tree
-List devices by how they are connected, each indented under its hub,
-with port, speed in Mbit/s, driver, IDs and strings.
+List devices by how they are connected, each drawn as a branch of its
+hub, with port, vendor and product ID, speed, name, and the driver in
+brackets.
+On a terminal root hubs are in bold and other hubs in cyan.
 With a device selected, it is listed along with everything connected
 through it.
 .It Cm monitor
@@ -130,6 +132,9 @@ Show the program version and exit.
 Device node to operate on when no device is selected with an option.
 This is what the old hotplug scripts were handed.
 It is ignored unless it names a USB device node.
+.It Ev NO_COLOR
+Set to turn off the colors of
+.Cm tree .
 .El
 .Sh EXIT STATUS
 .Ex -std

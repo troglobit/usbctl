@@ -64,12 +64,17 @@ List all devices:
     /dev/bus/usb/001/002 Port:1-3 ID:058F/9540/0120 Generic - EMV Smartcard Reader
     /dev/bus/usb/003/041 Port:3-1.1.3 Driver:ch341 ID:1A86/7523/0264 - USB Serial
 
-Show what is connected to a hub, with the speed in Mbit/s:
+Show what is connected to a hub.  Each line has the port, vendor and
+product ID, speed, name, and the driver in brackets:
 
     $ usbctl -p 3-1.4 tree
-        3-1.4 480M Driver:hub ID:0BDA/5411/0123 Generic - 4-Port USB 2.0 Hub
-          3-1.4.2 1.5M Driver:usbhid ID:04D9/0169/0209 - USB Keyboard
-          3-1.4.3 480M Driver:uvcvideo ID:046D/0825/0021 - C270 HD WEBCAM
+    3-1.4 0bda:5411 480M Generic 4-Port USB 2.0 Hub [hub]
+    ├─ 3-1.4.2 04d9:0169 1.5M USB Keyboard [usbhid]
+    ├─ 3-1.4.3 046d:0825 480M C270 HD WEBCAM [uvcvideo]
+    └─ 3-1.4.4 046d:c52b 12M Logitech USB Receiver [usbhid]
+
+On a terminal the root hubs are in bold and other hubs in cyan.  Set
+`NO_COLOR` in the environment to turn the colors off.
 
 Watch a device come back after a power cycle, stop with Ctrl-C:
 

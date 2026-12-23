@@ -22,7 +22,9 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <getopt.h>
+#include <langinfo.h>
 #include <limits.h>
+#include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,6 +43,18 @@
 
 /* Character device major of USB device nodes, see devices.txt in the kernel */
 #define USB_DEVICE_MAJOR 189
+
+/* Colours of the tree, only used when writing to a terminal */
+#define SGR_RESET  "\033[0m"
+#define SGR_BOLD   "\033[1m"
+#define SGR_DIM    "\033[2m"
+#define SGR_GREEN  "\033[32m"
+#define SGR_CYAN   "\033[36m"
+
+static int color;
+
+/* Branches of the tree: to a device, to the last device, and past one */
+static const char *twig[] = { "|- ", "`- ", "|  " };
 
 /* The device, or devices, to operate on.  Unset fields match anything. */
 struct match {
@@ -323,23 +337,6 @@ static void print_device(libusb_device *dev, int verbose)
 	}
 }
 
-/* One line per device, indented by how many hubs away it is */
-static void print_branch(libusb_device *dev)
-{
-	uint8_t port[7];
-	char str[32];
-	int depth;
-
-	depth = libusb_get_port_numbers(dev, port, sizeof(port));
-	if (depth < 0)
-		depth = 0;
-
-	printf("%*s%s ", depth * 2, "", sysname(dev, 0, str, sizeof(str)));
-	if (sysattr(dev, "speed", str, sizeof(str)))
-		printf("%sM ", str);
-	print_ident(dev);
-}
-
 /*
  * Neither a reset nor a control request to the device itself needs an
  * interface claimed, so the kernel drivers can stay bound.
@@ -583,6 +580,74 @@ static int compare_port(const void *a, const void *b)
 	return nx - ny;
 }
 
+static const char *sgr(const char *code)
+{
+	return color ? code : "";
+}
+
+/* Root hubs in bold and other hubs in cyan, to set them apart from devices */
+static void print_node(libusb_device *dev)
+{
+	struct libusb_device_descriptor desc;
+	int root = !libusb_get_parent(dev);
+	const char *hl = "";
+	char str[256];
+	int speed;
+
+	libusb_get_device_descriptor(dev, &desc);
+	if (root)
+		hl = sgr(SGR_BOLD);
+	else if (desc.bDeviceClass == LIBUSB_CLASS_HUB)
+		hl = sgr(SGR_CYAN);
+
+	printf("%s%s%s", hl, sysname(dev, 0, str, sizeof(str)), sgr(SGR_RESET));
+
+	printf(" %s%04x:%04x", sgr(SGR_DIM), desc.idVendor, desc.idProduct);
+	if (sysattr(dev, "speed", str, sizeof(str))) {
+		/* In Mbit/s, the only fraction is the 1.5 of low speed */
+		speed = atoi(str);
+		if (speed >= 1000)
+			printf(" %dG", speed / 1000);
+		else
+			printf(" %sM", str);
+	}
+	printf("%s%s", sgr(SGR_RESET), hl);
+
+	/* The manufacturer of a root hub is the kernel version, skip it */
+	if (!root && sysattr(dev, "manufacturer", str, sizeof(str)))
+		printf(" %s", str);
+	if (sysattr(dev, "product", str, sizeof(str)))
+		printf(" %s", str);
+	printf("%s", sgr(SGR_RESET));
+
+	if (driver_name(dev, str, sizeof(str)))
+		printf(" %s[%s]%s", sgr(SGR_GREEN), str, sgr(SGR_RESET));
+	printf("\n");
+}
+
+/* What is connected to the hub, the list is sorted with compare_port() */
+static void print_tree(libusb_device **list, ssize_t num, libusb_device *hub, const char *indent)
+{
+	ssize_t i, last = -1;
+	char next[64];
+
+	for (i = 0; i < num; i++) {
+		if (libusb_get_parent(list[i]) == hub)
+			last = i;
+	}
+
+	for (i = 0; i <= last; i++) {
+		if (libusb_get_parent(list[i]) != hub)
+			continue;
+
+		printf("%s%s%s%s", sgr(SGR_DIM), indent, twig[i == last], sgr(SGR_RESET));
+		print_node(list[i]);
+
+		snprintf(next, sizeof(next), "%s%s", indent, i == last ? "   " : twig[2]);
+		print_tree(list, num, list[i], next);
+	}
+}
+
 static int hotplug(libusb_context *ctx, libusb_device *dev, libusb_hotplug_event event, void *arg)
 {
 	char name[32];
@@ -752,6 +817,15 @@ int main(int argc, char **argv)
 			op = commands[n].op;
 	}
 	tree = !strcasecmp(cmd, "tree");
+	if (tree) {
+		setlocale(LC_CTYPE, "");
+		if (!strcmp(nl_langinfo(CODESET), "UTF-8")) {
+			twig[0] = "├─ ";
+			twig[1] = "└─ ";
+			twig[2] = "│  ";
+		}
+		color = isatty(STDOUT_FILENO) && !getenv("NO_COLOR");
+	}
 	if (!show && !tree && !op && strcasecmp(cmd, "monitor"))
 		errx(1, "%s: no such command, try --help.", cmd);
 
@@ -786,14 +860,25 @@ int main(int argc, char **argv)
 	qsort(list, num, sizeof(list[0]), tree ? compare_port : compare);
 
 	for (i = 0; i < num; i++) {
-		if (!(tree ? matches_branch : matches)(list[i], &match))
+		libusb_device *hub = libusb_get_parent(list[i]);
+
+		if (tree) {
+			/* Top of a branch, print_tree() does the rest of it */
+			if (!matches_branch(list[i], &match) || (hub && matches_branch(hub, &match)))
+				continue;
+			found++;
+
+			print_node(list[i]);
+			print_tree(list, num, list[i], "");
+			continue;
+		}
+
+		if (!matches(list[i], &match))
 			continue;
 		found++;
 
 		if (show)
 			print_device(list[i], verbose);
-		else if (tree)
-			print_branch(list[i]);
 		else
 			result |= op(list[i]);
 	}
