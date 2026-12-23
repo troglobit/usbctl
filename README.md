@@ -19,6 +19,7 @@ Usage
 |-----------|------------------------------------------------------|
 | `show`    | List devices, this is the default                    |
 | `tree`    | List devices by how they are connected               |
+| `monitor` | Show devices as they are connected and removed       |
 | `status`  | Show if a device is bus or self powered              |
 | `reset`   | Reset a device, its drivers stay bound               |
 | `reprobe` | Unbind a device from its drivers and bind it again   |
@@ -37,8 +38,8 @@ Usage
 
 The command is case insensitive and defaults to `show`, which lists all
 devices unless one is selected.  With a device selected, `tree` lists it and
-everything connected through it.  All other commands need a
-device: `-d`, `-D`, `-p`, `-s`, or the environment variable `DEVICE`.
+everything connected through it, and `monitor` only reports those.  All
+other commands need a device: `-d`, `-D`, `-p`, `-s`, or the environment variable `DEVICE`.
 When several are given, a device has to match all of them.
 
 The vendor and product ID are hexadecimal, with or without a leading
@@ -67,6 +68,12 @@ Show what is connected to a hub, with the speed in Mbit/s:
         3-1.4 480M Driver:hub ID:0BDA/5411/0123 Generic - 4-Port USB 2.0 Hub
           3-1.4.2 1.5M Driver:usbhid ID:04D9/0169/0209 - USB Keyboard
           3-1.4.3 480M Driver:uvcvideo ID:046D/0825/0021 - C270 HD WEBCAM
+
+Watch a device come back after a power cycle, stop with Ctrl-C:
+
+    $ usbctl -p 3-1.1 monitor
+    Remove /dev/bus/usb/003/053 Port:3-1.1.3 ID:1A86/7523/0264
+    Add    /dev/bus/usb/003/054 Port:3-1.1.3 Driver:ch341 ID:1A86/7523/0264 - USB Serial
 
 Reset all devices from one vendor, or a single device:
 

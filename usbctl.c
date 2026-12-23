@@ -57,12 +57,13 @@ static int usage(int code)
 	       "Commands, case insensitive:\n"
 	       "  show                  List devices, this is the default\n"
 	       "  tree                  List devices by how they are connected\n"
+	       "  monitor               Show devices as they are connected and removed\n"
 	       "  status                Show if a device is bus or self powered\n"
 	       "  reset                 Reset a device\n"
 	       "  reprobe               Unbind a device from its drivers and bind it again\n"
 	       "  cycle                 Power cycle the port a device is connected to\n"
 	       "\n"
-	       "All but show and tree need a device: -d, -D, -p, -s, or a device node in $DEVICE.\n"
+	       "All but show, tree and monitor need a device: -d, -D, -p, -s, or a device node in $DEVICE.\n"
 	       "\n"
 	       "Options:\n"
 	       "  -d, --find=VID[/PID]  Operate on all devices matching VendorID/ProductID\n"
@@ -529,6 +530,39 @@ static int compare_port(const void *a, const void *b)
 	return nx - ny;
 }
 
+static int hotplug(libusb_context *ctx, libusb_device *dev, libusb_hotplug_event event, void *arg)
+{
+	char name[32];
+
+	(void)ctx;
+	if (!matches_branch(dev, arg))
+		return 0;
+
+	printf("%s %s Port:%s ", event == LIBUSB_HOTPLUG_EVENT_DEVICE_ARRIVED ? "Add   " : "Remove",
+	       devnode(dev), sysname(dev, 0, name, sizeof(name)));
+	print_ident(dev);
+	fflush(stdout);
+
+	return 0;
+}
+
+/* Runs until interrupted */
+static int monitor(libusb_context *ctx, struct match *match)
+{
+	int rc;
+
+	rc = libusb_hotplug_register_callback(ctx, LIBUSB_HOTPLUG_EVENT_DEVICE_ARRIVED |
+					      LIBUSB_HOTPLUG_EVENT_DEVICE_LEFT, 0,
+					      LIBUSB_HOTPLUG_MATCH_ANY, LIBUSB_HOTPLUG_MATCH_ANY,
+					      LIBUSB_HOTPLUG_MATCH_ANY, hotplug, match, NULL);
+	while (!rc)
+		rc = libusb_handle_events(ctx);
+
+	warnx("Failed monitoring USB devices: %s", libusb_strerror(rc));
+
+	return 1;
+}
+
 /* Order by bus and address, like the device nodes */
 static int compare(const void *a, const void *b)
 {
@@ -665,7 +699,7 @@ int main(int argc, char **argv)
 			op = commands[n].op;
 	}
 	tree = !strcasecmp(cmd, "tree");
-	if (!show && !tree && !op)
+	if (!show && !tree && !op && strcasecmp(cmd, "monitor"))
 		errx(1, "%s: no such command, try --help.", cmd);
 
 	/*
@@ -689,6 +723,9 @@ int main(int argc, char **argv)
 	if (debug)
 		libusb_set_option(ctx, LIBUSB_OPTION_LOG_LEVEL,
 				  debug > 1 ? LIBUSB_LOG_LEVEL_DEBUG : LIBUSB_LOG_LEVEL_INFO);
+
+	if (!show && !tree && !op)
+		return monitor(ctx, &match);
 
 	num = libusb_get_device_list(ctx, &list);
 	if (num < 0)

@@ -27,6 +27,14 @@ List devices by how they are connected, each indented under its hub,
 with port, speed in Mbit/s, driver, IDs and strings.
 With a device selected, it is listed along with everything connected
 through it.
+.It Cm monitor
+Show devices as they are connected and removed, until interrupted.
+With a device selected, only it and what is connected through it is
+reported.
+A removed device is no longer in sysfs, so it is shown without driver
+and strings, and
+.Fl s
+cannot match it.
 .It Cm reset
 Reset the device.
 The kernel driver stays bound to it.
@@ -50,9 +58,10 @@ Needs Linux 6.0 or later.
 .El
 .Pp
 All commands but
-.Cm show
-and
+.Cm show ,
 .Cm tree
+and
+.Cm monitor
 need a device to operate on, selected with
 .Fl d ,
 .Fl D ,
