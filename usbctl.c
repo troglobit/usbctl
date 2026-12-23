@@ -69,8 +69,8 @@ static int usage(int code)
 	printf("Usage: usbctl [OPTION...] [COMMAND]\n"
 	       "\n"
 	       "Commands, case insensitive:\n"
-	       "  show                  List devices, this is the default\n"
-	       "  tree                  List devices by how they are connected\n"
+	       "  tree                  List devices by how they are connected, the default\n"
+	       "  show                  List devices with their device nodes, one per line\n"
 	       "  monitor               Show devices as they are connected and removed\n"
 	       "  status                Show if a device is bus or self powered\n"
 	       "  reset                 Reset a device\n"
@@ -79,7 +79,7 @@ static int usage(int code)
 	       "  deauth                Take a device out of use, as if it was unplugged\n"
 	       "  auth                  Put a device back in use\n"
 	       "\n"
-	       "All but show, tree and monitor need a device: -d, -D, -p, -s, or a\n"
+	       "All but tree, show and monitor need a device: -d, -D, -p, -s, or a\n"
 	       "device node in $DEVICE.\n"
 	       "\n"
 	       "Options:\n"
@@ -87,7 +87,7 @@ static int usage(int code)
 	       "  -D, --device=PATH     Operate on this device, " PATH_USBFS "/BBB/DDD\n"
 	       "  -p, --port=PORT       Operate on the device in this port, e.g. 3-1.4\n"
 	       "  -s, --serial=SERIAL   Operate on the device with this serial number\n"
-	       "  -v, --verbose         Also show serial number and descriptors\n"
+	       "  -v, --verbose         Make show also list serial number and descriptors\n"
 	       "  -x, --debug           Enable libusb debug messages, repeat for more\n"
 	       "  -h, --help            Show this help text\n"
 	       "  -V, --version         Show program version\n"
@@ -754,7 +754,7 @@ int main(int argc, char **argv)
 	struct match match = { 0 };
 	libusb_context *ctx;
 	libusb_device **list;
-	char *cmd = "show";
+	char *cmd = "tree";
 	int verbose = 0;
 	int result = 0;
 	int debug = 0;

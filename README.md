@@ -17,8 +17,8 @@ Usage
 
 | Command   | Description                                          |
 |-----------|------------------------------------------------------|
-| `show`    | List devices, this is the default                    |
-| `tree`    | List devices by how they are connected               |
+| `tree`    | List devices by how they are connected, the default  |
+| `show`    | List devices with their device nodes, one per line   |
 | `monitor` | Show devices as they are connected and removed       |
 | `status`  | Show if a device is bus or self powered              |
 | `reset`   | Reset a device, its drivers stay bound               |
@@ -33,48 +33,61 @@ Usage
 | `-D, --device=PATH`      | Operate on `/dev/bus/usb/BBB/DDD`              |
 | `-p, --port=PORT`        | Operate on the device in this port, e.g. 3-1.4 |
 | `-s, --serial=SERIAL`    | Operate on the device with this serial number  |
-| `-v, --verbose`          | Also show serial number and descriptors        |
+| `-v, --verbose`          | `show` also lists serial number and descriptors|
 | `-x, --debug`            | Enable libusb debug messages, repeat for more  |
 | `-h, --help`             | Show help text                                 |
 | `-V, --version`          | Show program version                           |
 
-The command is case insensitive and defaults to `show`, which lists all
-devices unless one is selected.  With a device selected, `tree` lists it and
-everything connected through it, and `monitor` only reports those.  All
-other commands need a device: `-d`, `-D`, `-p`, `-s`, or the environment variable `DEVICE`.
-When several are given, a device has to match all of them.
+The command is case insensitive and defaults to `tree`.  Both `tree` and
+`show` list all devices unless one is selected.  With a device selected,
+`tree` lists it and everything connected through it, and `monitor` only
+reports those.  All other commands need a device: `-d`, `-D`, `-p`,
+`-s`, or the environment variable `DEVICE`.  When several are given, a
+device has to match all of them.
 
 The vendor and product ID are hexadecimal, with or without a leading
 `0x`.  The `VID:PID` form that `lsusb` prints works as well.
 
 The port is the name the kernel uses for the device in sysfs: the bus,
 a dash, and the port numbers on the way from the root hub, `3-1.4`.  It
-is shown in the `Port:` field of the listing, and unlike the device node
+is the first thing on each line of the tree, and unlike the device node
 it stays the same when the device is reset or plugged back in.  The
-serial number tells two devices of the same model apart, `-v` shows it.
+serial number tells two devices of the same model apart, `show -v` lists
+it.
 
 `DEVICE` is what the old hotplug scripts were given.  It is used when
 no device is selected with an option, and only if it names a USB device
 node.
 
-List all devices:
+List all devices.  Each line has the port, vendor and product ID,
+speed, name, and the driver in brackets:
 
     $ usbctl
+    usb1 1d6b:0002 480M xHCI Host Controller [hub]
+    └─ 1-3 058f:9540 12M Generic EMV Smartcard Reader
+    usb3 1d6b:0002 480M xHCI Host Controller [hub]
+    └─ 3-1 17ef:3080 480M VIA Labs, Inc. USB2.0 Hub [hub]
+       ├─ 3-1.1.3 1a86:7523 12M USB Serial [ch341]
+       └─ 3-1.4 0bda:5411 480M Generic 4-Port USB 2.0 Hub [hub]
+          └─ 3-1.4.3 046d:0825 480M C270 HD WEBCAM [uvcvideo]
+
+On a terminal the root hubs are in bold and other hubs in cyan.  Set
+`NO_COLOR` in the environment to turn the colors off.
+
+The same devices with their device nodes, one per line:
+
+    $ usbctl show
     /dev/bus/usb/001/001 Port:usb1 Driver:hub ID:1D6B/0002/0700 Linux 7.0.0 xhci-hcd - xHCI Host Controller
     /dev/bus/usb/001/002 Port:1-3 ID:058F/9540/0120 Generic - EMV Smartcard Reader
     /dev/bus/usb/003/041 Port:3-1.1.3 Driver:ch341 ID:1A86/7523/0264 - USB Serial
 
-Show what is connected to a hub.  Each line has the port, vendor and
-product ID, speed, name, and the driver in brackets:
+Show what is connected to a hub:
 
-    $ usbctl -p 3-1.4 tree
+    $ usbctl -p 3-1.4
     3-1.4 0bda:5411 480M Generic 4-Port USB 2.0 Hub [hub]
     ├─ 3-1.4.2 04d9:0169 1.5M USB Keyboard [usbhid]
     ├─ 3-1.4.3 046d:0825 480M C270 HD WEBCAM [uvcvideo]
     └─ 3-1.4.4 046d:c52b 12M Logitech USB Receiver [usbhid]
-
-On a terminal the root hubs are in bold and other hubs in cyan.  Set
-`NO_COLOR` in the environment to turn the colors off.
 
 Watch a device come back after a power cycle, stop with Ctrl-C:
 

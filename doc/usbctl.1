@@ -16,19 +16,20 @@
 .Nm
 operates on USB devices from user space.
 The command is case insensitive and defaults to
-.Cm show .
+.Cm tree .
 .Bl -tag -width Ds
-.It Cm show
-List devices with their device node, port, driver, vendor and product
-ID, and the manufacturer and product strings if it has them.
-Without a device selected, all devices are listed.
 .It Cm tree
 List devices by how they are connected, each drawn as a branch of its
 hub, with port, vendor and product ID, speed, name, and the driver in
 brackets.
 On a terminal root hubs are in bold and other hubs in cyan.
+Without a device selected, all devices are listed.
 With a device selected, it is listed along with everything connected
 through it.
+.It Cm show
+List devices one per line with their device node, port, driver, vendor and product
+ID, and the manufacturer and product strings if it has them.
+Without a device selected, all devices are listed.
 .It Cm monitor
 Show devices as they are connected and removed, until interrupted.
 With a device selected, only it and what is connected through it is
@@ -67,8 +68,8 @@ Put a device back in use after
 .El
 .Pp
 All commands but
-.Cm show ,
-.Cm tree
+.Cm tree ,
+.Cm show
 and
 .Cm monitor
 need a device to operate on, selected with
@@ -116,7 +117,9 @@ or plugged back in.
 Operate on the device with this serial number, as shown by
 .Fl v .
 .It Fl v , Fl \-verbose
-Also show the serial number and the configuration, interface and
+Make
+.Cm show
+also list the serial number and the configuration, interface and
 endpoint descriptors.
 .It Fl x , Fl \-debug
 Enable debug messages from libusb.
@@ -141,9 +144,11 @@ Set to turn off the colors of
 No matching device counts as an error, and so does a failed operation on
 any of the matching devices.
 .Sh EXAMPLES
-List all devices:
-.Pp
-.Dl usbctl
+List all devices, as a tree and with their device nodes:
+.Bd -literal -offset indent
+usbctl
+usbctl show
+.Ed
 .Pp
 Reset all devices from one vendor, or a single device:
 .Bd -literal -offset indent
