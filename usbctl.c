@@ -291,11 +291,34 @@ static void print_device(libusb_device *dev, int verbose)
 		libusb_close(udev);
 }
 
-static int reset(libusb_device *dev, libusb_device_handle *udev)
+/*
+ * Neither a reset nor a control request to the device itself needs an
+ * interface claimed, so the kernel drivers can stay bound.
+ */
+static libusb_device_handle *open_device(libusb_device *dev)
 {
+	libusb_device_handle *udev;
 	int rc;
 
+	rc = libusb_open(dev, &udev);
+	if (rc) {
+		warnx("%s: %s", devnode(dev), libusb_strerror(rc));
+		return NULL;
+	}
+
+	return udev;
+}
+
+static int reset(libusb_device *dev)
+{
+	libusb_device_handle *udev = open_device(dev);
+	int rc;
+
+	if (!udev)
+		return 1;
+
 	rc = libusb_reset_device(udev);
+	libusb_close(udev);
 	if (rc) {
 		warnx("%s: reset failed: %s", devnode(dev), libusb_strerror(rc));
 		return 1;
@@ -307,14 +330,19 @@ static int reset(libusb_device *dev, libusb_device_handle *udev)
 }
 
 /* Standard GET_STATUS, every device answers it on ep0 */
-static int status(libusb_device *dev, libusb_device_handle *udev)
+static int status(libusb_device *dev)
 {
+	libusb_device_handle *udev = open_device(dev);
 	unsigned char buf[2];
 	int rc;
+
+	if (!udev)
+		return 1;
 
 	rc = libusb_control_transfer(udev, LIBUSB_ENDPOINT_IN | LIBUSB_REQUEST_TYPE_STANDARD |
 				     LIBUSB_RECIPIENT_DEVICE, LIBUSB_REQUEST_GET_STATUS,
 				     0, 0, buf, sizeof(buf), 5000);
+	libusb_close(udev);
 	if (rc != sizeof(buf)) {
 		warnx("%s: status failed: %s", devnode(dev),
 		      rc < 0 ? libusb_strerror(rc) : "short read");
@@ -409,26 +437,16 @@ static int cycle(libusb_device *dev)
 	return 0;
 }
 
-/*
- * Neither a reset nor a control request to the device itself needs an
- * interface claimed, so the kernel drivers can stay bound.
- */
-static int open_and(libusb_device *dev, int (*op)(libusb_device *, libusb_device_handle *))
-{
-	libusb_device_handle *udev;
-	int rc;
-
-	rc = libusb_open(dev, &udev);
-	if (rc) {
-		warnx("%s: %s", devnode(dev), libusb_strerror(rc));
-		return 1;
-	}
-
-	rc = op(dev, udev);
-	libusb_close(udev);
-
-	return rc;
-}
+/* What to do with each matching device, for all commands but show */
+static const struct {
+	const char *name;
+	int (*op)(libusb_device *dev);
+} commands[] = {
+	{ "status",  status  },
+	{ "reset",   reset   },
+	{ "reprobe", reprobe },
+	{ "cycle",   cycle   },
+};
 
 static int matches(libusb_device *dev, const struct match *match)
 {
@@ -522,6 +540,7 @@ int main(int argc, char **argv)
 		{ "version", no_argument,       NULL, 'V' },
 		{ NULL, 0, NULL, 0 }
 	};
+	int (*op)(libusb_device *dev) = NULL;
 	struct match match = { 0 };
 	libusb_context *ctx;
 	libusb_device **list;
@@ -532,6 +551,7 @@ int main(int argc, char **argv)
 	int found = 0;
 	int given;
 	ssize_t i, num;
+	size_t n;
 	char *path;
 	int show;
 	int c;
@@ -582,8 +602,11 @@ int main(int argc, char **argv)
 		return usage(1);
 
 	show = !strcasecmp(cmd, "show") || !strcasecmp(cmd, "display");
-	if (!show && strcasecmp(cmd, "status") && strcasecmp(cmd, "reset") &&
-	    strcasecmp(cmd, "reprobe") && strcasecmp(cmd, "cycle"))
+	for (n = 0; n < sizeof(commands) / sizeof(commands[0]); n++) {
+		if (!strcasecmp(cmd, commands[n].name))
+			op = commands[n].op;
+	}
+	if (!show && !op)
 		errx(1, "%s: no such command, try --help.", cmd);
 
 	/*
@@ -620,14 +643,8 @@ int main(int argc, char **argv)
 
 		if (show)
 			print_device(list[i], verbose);
-		else if (!strcasecmp(cmd, "status"))
-			result |= open_and(list[i], status);
-		else if (!strcasecmp(cmd, "reprobe"))
-			result |= reprobe(list[i]);
-		else if (!strcasecmp(cmd, "cycle"))
-			result |= cycle(list[i]);
 		else
-			result |= open_and(list[i], reset);
+			result |= op(list[i]);
 	}
 
 	if (!found) {
