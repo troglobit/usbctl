@@ -9,6 +9,8 @@
 .Op Fl hvVx
 .Op Fl d Ar VID Ns Op / Ns Ar PID
 .Op Fl D Ar PATH
+.Op Fl p Ar PORT
+.Op Fl s Ar SERIAL
 .Op Cm show | status | reset
 .Sh DESCRIPTION
 .Nm
@@ -17,8 +19,8 @@ The command is case insensitive and defaults to
 .Cm show .
 .Bl -tag -width Ds
 .It Cm show
-List devices with their device node, driver, vendor and product ID, and
-the manufacturer and product strings when they can be read.
+List devices with their device node, port, driver, vendor and product
+ID, and the manufacturer and product strings when they can be read.
 Without a device selected, all devices are listed.
 .It Cm reset
 Reset the device.
@@ -34,8 +36,11 @@ and
 always need a device to operate on, selected with
 .Fl d ,
 .Fl D ,
+.Fl p ,
+.Fl s ,
 or the environment variable
 .Ev DEVICE .
+When several are given, a device has to match all of them.
 They also need write access to the device node, which usually means
 root.
 .Sh OPTIONS
@@ -52,6 +57,18 @@ prints is accepted as well.
 .It Fl D , Fl \-device Ns = Ns Ar PATH
 Operate on the device with this device node,
 .Pa /dev/bus/usb/BBB/DDD .
+.It Fl p , Fl \-port Ns = Ns Ar PORT
+Operate on the device in this port.
+The port is the name the kernel uses for the device in sysfs: the bus, a
+dash, and the port numbers on the way from the root hub, for example
+.Li 3-1.4 .
+Root hubs are called
+.Li usb Ns Ar BUS .
+Unlike the device node, the port stays the same when the device is reset
+or plugged back in.
+.It Fl s , Fl \-serial Ns = Ns Ar SERIAL
+Operate on the device with this serial number, as shown by
+.Fl v .
 .It Fl v , Fl \-verbose
 Also show the serial number and the configuration, interface and
 endpoint descriptors.
@@ -66,11 +83,7 @@ Show the program version and exit.
 .Sh ENVIRONMENT
 .Bl -tag -width Ds
 .It Ev DEVICE
-Device node to operate on when neither
-.Fl d
-nor
-.Fl D
-is given.
+Device node to operate on when no device is selected with an option.
 This is what the old hotplug scripts were handed.
 It is ignored unless it names a USB device node.
 .El
@@ -87,6 +100,7 @@ Reset all devices from one vendor, or a single device:
 .Bd -literal -offset indent
 usbctl -d 1a86 reset
 usbctl -D /dev/bus/usb/003/041 reset
+usbctl -p 3-1.1.3 reset
 .Ed
 .Sh SEE ALSO
 .Xr lsusb 8

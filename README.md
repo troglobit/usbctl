@@ -19,6 +19,8 @@ Usage
 |--------------------------|------------------------------------------------|
 | `-d, --find=VID[/PID]`   | Operate on all devices matching vendor/product |
 | `-D, --device=PATH`      | Operate on `/dev/bus/usb/BBB/DDD`              |
+| `-p, --port=PORT`        | Operate on the device in this port, e.g. 3-1.4 |
+| `-s, --serial=SERIAL`    | Operate on the device with this serial number  |
 | `-v, --verbose`          | Also show serial number and descriptors        |
 | `-x, --debug`            | Enable libusb debug messages, repeat for more  |
 | `-h, --help`             | Show help text                                 |
@@ -26,25 +28,34 @@ Usage
 
 The command is case insensitive and defaults to `show`, which lists all
 devices unless one is selected.  `reset` and `status` always need a
-device: `-d`, `-D`, or the environment variable `DEVICE`.
+device: `-d`, `-D`, `-p`, `-s`, or the environment variable `DEVICE`.
+When several are given, a device has to match all of them.
 
 The vendor and product ID are hexadecimal, with or without a leading
 `0x`.  The `VID:PID` form that `lsusb` prints works as well.
 
+The port is the name the kernel uses for the device in sysfs: the bus,
+a dash, and the port numbers on the way from the root hub, `3-1.4`.  It
+is shown in the `Port:` field of the listing, and unlike the device node
+it stays the same when the device is reset or plugged back in.  The
+serial number tells two devices of the same model apart, `-v` shows it.
+
 `DEVICE` is what the old hotplug scripts were given.  It is used when
-neither `-d` nor `-D` is given, and only if it names a USB device node.
+no device is selected with an option, and only if it names a USB device
+node.
 
 List all devices:
 
     $ usbctl
-    /dev/bus/usb/001/001 Driver:hub ID:1D6B/0002/0700
-    /dev/bus/usb/001/002 ID:058F/9540/0120 Generic - EMV Smartcard Reader
-    /dev/bus/usb/003/041 Driver:ch341 ID:1A86/7523/0264
+    /dev/bus/usb/001/001 Port:usb1 Driver:hub ID:1D6B/0002/0700
+    /dev/bus/usb/001/002 Port:1-3 ID:058F/9540/0120 Generic - EMV Smartcard Reader
+    /dev/bus/usb/003/041 Port:3-1.1.3 Driver:ch341 ID:1A86/7523/0264
 
 Reset all devices from one vendor, or a single device:
 
     $ sudo usbctl -d 1a86 reset
     $ sudo usbctl -D /dev/bus/usb/003/041 reset
+    $ sudo usbctl -p 3-1.1.3 reset
 
 `reset` and `status` need root, or write access to the device node.  The
 kernel driver stays bound to the device.  Listing works as a regular

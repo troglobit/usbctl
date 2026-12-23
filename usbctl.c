@@ -35,10 +35,12 @@
 /* Character device major of USB device nodes, see devices.txt in the kernel */
 #define USB_DEVICE_MAJOR 189
 
-/* The device, or devices, to operate on.  Zero matches anything. */
+/* The device, or devices, to operate on.  Unset fields match anything. */
 struct match {
 	int bus, addr;
 	int vid, pid;
+	const char *port;
+	const char *serial;
 };
 
 static int usage(int code)
@@ -50,11 +52,13 @@ static int usage(int code)
 	       "  status                Show if a device is bus or self powered\n"
 	       "  reset                 Reset a device\n"
 	       "\n"
-	       "All but show need a device: -d, -D, or a device node in $DEVICE.\n"
+	       "All but show need a device: -d, -D, -p, -s, or a device node in $DEVICE.\n"
 	       "\n"
 	       "Options:\n"
 	       "  -d, --find=VID[/PID]  Operate on all devices matching VendorID/ProductID\n"
 	       "  -D, --device=PATH     Operate on this device, " PATH_USBFS "/BBB/DDD\n"
+	       "  -p, --port=PORT       Operate on the device in this port, e.g. 3-1.4\n"
+	       "  -s, --serial=SERIAL   Operate on the device with this serial number\n"
 	       "  -v, --verbose         Also show serial number and descriptors\n"
 	       "  -x, --debug           Enable libusb debug messages, repeat for more\n"
 	       "  -h, --help            Show this help text\n"
@@ -158,6 +162,51 @@ static const char *devnode(libusb_device *dev)
 }
 
 /*
+ * Name of the device in sysfs, which is also its port path.  Root hubs
+ * are usbBUS, all other devices BUS-PORT[.PORT ...].  The interfaces
+ * and ports of a root hub use BUS-0 as prefix instead, that is the name
+ * returned when intf is set.
+ */
+static char *sysname(libusb_device *dev, int intf, char *buf, size_t len)
+{
+	int bus = libusb_get_bus_number(dev);
+	uint8_t port[7];
+	int i, num, pos;
+
+	num = libusb_get_port_numbers(dev, port, sizeof(port));
+	if (num <= 0) {
+		snprintf(buf, len, intf ? "%d-0" : "usb%d", bus);
+		return buf;
+	}
+
+	pos = snprintf(buf, len, "%d-", bus);
+	for (i = 0; i < num && pos < (int)len; i++)
+		pos += snprintf(&buf[pos], len - pos, "%s%d", i ? "." : "", port[i]);
+
+	return buf;
+}
+
+/* Read a sysfs attribute of the device, without the trailing newline */
+static char *sysattr(libusb_device *dev, const char *attr, char *buf, size_t len)
+{
+	char path[PATH_MAX], name[32];
+	FILE *fp;
+
+	snprintf(path, sizeof(path), PATH_SYSFS "/%s/%s", sysname(dev, 0, name, sizeof(name)), attr);
+	fp = fopen(path, "r");
+	if (!fp)
+		return NULL;
+
+	if (!fgets(buf, len, fp))
+		buf = NULL;
+	else
+		buf[strcspn(buf, "\n")] = 0;
+	fclose(fp);
+
+	return buf;
+}
+
+/*
  * Kernel driver bound to the first interface.  libusb can only tell if
  * there is one, and only for a device it can open, so ask sysfs.
  */
@@ -165,23 +214,15 @@ static char *driver_name(libusb_device *dev, char *buf, size_t len)
 {
 	struct libusb_config_descriptor *cfg;
 	char path[PATH_MAX], link[PATH_MAX];
-	uint8_t port[7];
-	int i, num, pos;
+	char name[32];
 	ssize_t rc;
 	char *ptr;
 
 	if (libusb_get_active_config_descriptor(dev, &cfg))
 		return NULL;
 
-	/* Root hubs are BUS-0, all other devices BUS-PORT[.PORT ...] */
-	pos = snprintf(path, sizeof(path), PATH_SYSFS "/%d-", libusb_get_bus_number(dev));
-	num = libusb_get_port_numbers(dev, port, sizeof(port));
-	if (num <= 0)
-		pos += snprintf(&path[pos], sizeof(path) - pos, "0");
-	for (i = 0; i < num; i++)
-		pos += snprintf(&path[pos], sizeof(path) - pos, "%s%d", i ? "." : "", port[i]);
-
-	snprintf(&path[pos], sizeof(path) - pos, ":%d.%d/driver", cfg->bConfigurationValue,
+	snprintf(path, sizeof(path), PATH_SYSFS "/%s:%d.%d/driver",
+		 sysname(dev, 1, name, sizeof(name)), cfg->bConfigurationValue,
 		 cfg->interface[0].altsetting[0].bInterfaceNumber);
 	libusb_free_config_descriptor(cfg);
 
@@ -209,7 +250,7 @@ static void print_device(libusb_device *dev, int verbose)
 
 	libusb_get_device_descriptor(dev, &desc);
 
-	printf("%s ", devnode(dev));
+	printf("%s Port:%s ", devnode(dev), sysname(dev, 0, driver, sizeof(driver)));
 	if (driver_name(dev, driver, sizeof(driver)))
 		printf("Driver:%s ", driver);
 	printf("ID:%04X/%04X/%04X", desc.idVendor, desc.idProduct, desc.bcdDevice);
@@ -224,7 +265,7 @@ static void print_device(libusb_device *dev, int verbose)
 	printf("\n");
 
 	if (verbose) {
-		if (udev && libusb_get_string_descriptor_ascii(udev, desc.iSerialNumber, str, sizeof(str)) > 0)
+		if (sysattr(dev, "serial", (char *)str, sizeof(str)))
 			printf("  Serial Number: %s\n", str);
 
 		for (i = 0; i < desc.bNumConfigurations; i++) {
@@ -303,15 +344,21 @@ static int open_and(libusb_device *dev, int (*op)(libusb_device *, libusb_device
 static int matches(libusb_device *dev, const struct match *match)
 {
 	struct libusb_device_descriptor desc;
+	char buf[256];
 
-	if (match->bus)
-		return libusb_get_bus_number(dev) == match->bus &&
-			libusb_get_device_address(dev) == match->addr;
+	if (match->bus && (libusb_get_bus_number(dev) != match->bus ||
+			   libusb_get_device_address(dev) != match->addr))
+		return 0;
 
 	libusb_get_device_descriptor(dev, &desc);
 	if (match->vid && desc.idVendor != match->vid)
 		return 0;
 	if (match->pid && desc.idProduct != match->pid)
+		return 0;
+
+	if (match->port && strcmp(match->port, sysname(dev, 0, buf, sizeof(buf))))
+		return 0;
+	if (match->serial && (!sysattr(dev, "serial", buf, sizeof(buf)) || strcmp(match->serial, buf)))
 		return 0;
 
 	return 1;
@@ -378,6 +425,8 @@ int main(int argc, char **argv)
 	static const struct option long_options[] = {
 		{ "find",    required_argument, NULL, 'd' },
 		{ "device",  required_argument, NULL, 'D' },
+		{ "port",    required_argument, NULL, 'p' },
+		{ "serial",  required_argument, NULL, 's' },
 		{ "debug",   no_argument,       NULL, 'x' },
 		{ "verbose", no_argument,       NULL, 'v' },
 		{ "help",    no_argument,       NULL, 'h' },
@@ -392,12 +441,13 @@ int main(int argc, char **argv)
 	int result = 0;
 	int debug = 0;
 	int found = 0;
+	int given;
 	ssize_t i, num;
 	char *path;
 	int show;
 	int c;
 
-	while ((c = getopt_long(argc, argv, "d:D:hvVx", long_options, NULL)) != -1) {
+	while ((c = getopt_long(argc, argv, "d:D:hp:s:vVx", long_options, NULL)) != -1) {
 		switch (c) {
 		case 'd':
 			if (parse_id(optarg, &match.vid, &match.pid))
@@ -411,6 +461,14 @@ int main(int argc, char **argv)
 
 		case 'h':
 			return usage(0);
+
+		case 'p':
+			match.port = optarg;
+			break;
+
+		case 's':
+			match.serial = optarg;
+			break;
 
 		case 'v':
 			verbose = 1;
@@ -438,20 +496,18 @@ int main(int argc, char **argv)
 	if (!show && strcasecmp(cmd, "status") && strcasecmp(cmd, "reset"))
 		errx(1, "%s: no such command, try --help.", cmd);
 
-	if (match.bus && match.vid)
-		errx(1, "Use either -d or -D, not both.");
-
 	/*
 	 * $DEVICE is how hotplug scripts were told which device to act
 	 * on.  The name is generic enough to be in the environment for
 	 * other reasons, so only trust it when it is a USB device node.
 	 */
+	given = match.bus || match.vid || match.port || match.serial;
 	path = getenv("DEVICE");
-	if (!match.bus && !match.vid && path)
-		parse_path(path, &match.bus, &match.addr);
+	if (!given && path && !parse_path(path, &match.bus, &match.addr))
+		given = 1;
 
-	if (!match.bus && !match.vid && !show)
-		errx(1, "%s needs a device, use -d, -D or $DEVICE.", cmd);
+	if (!given && !show)
+		errx(1, "%s needs a device, use -d, -D, -p, -s or $DEVICE.", cmd);
 
 	c = libusb_init(&ctx);
 	if (c)
