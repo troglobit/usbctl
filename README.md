@@ -55,9 +55,9 @@ node.
 List all devices:
 
     $ usbctl
-    /dev/bus/usb/001/001 Port:usb1 Driver:hub ID:1D6B/0002/0700
+    /dev/bus/usb/001/001 Port:usb1 Driver:hub ID:1D6B/0002/0700 Linux 7.0.0 xhci-hcd - xHCI Host Controller
     /dev/bus/usb/001/002 Port:1-3 ID:058F/9540/0120 Generic - EMV Smartcard Reader
-    /dev/bus/usb/003/041 Port:3-1.1.3 Driver:ch341 ID:1A86/7523/0264
+    /dev/bus/usb/003/041 Port:3-1.1.3 Driver:ch341 ID:1A86/7523/0264 - USB Serial
 
 Reset all devices from one vendor, or a single device:
 
@@ -66,9 +66,7 @@ Reset all devices from one vendor, or a single device:
     $ sudo usbctl -p 3-1.1.3 reset
 
 `reset` and `status` need root, or write access to the device node.
-`reprobe` and `cycle` need root.  Listing works as a regular
-user, but manufacturer and product strings are only shown for devices
-you can open for writing.
+`reprobe` and `cycle` need root.  Listing works as a regular user.
 
 The three ways to kick a device that misbehaves, from gentle to rough:
 `reset` it, `reprobe` its drivers, or `cycle` the power to its port.

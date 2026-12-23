@@ -17,6 +17,7 @@
  * along with this program; if not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <ctype.h>
 #include <err.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -194,10 +195,11 @@ static char *sysname(libusb_device *dev, int intf, char *buf, size_t len)
 	return buf;
 }
 
-/* Read a sysfs attribute of the device, without the trailing newline */
+/* Read a sysfs attribute of the device, without trailing whitespace */
 static char *sysattr(libusb_device *dev, const char *attr, char *buf, size_t len)
 {
 	char path[PATH_MAX], name[32];
+	size_t end;
 	FILE *fp;
 
 	snprintf(path, sizeof(path), PATH_SYSFS "/%s/%s", sysname(dev, 0, name, sizeof(name)), attr);
@@ -205,10 +207,14 @@ static char *sysattr(libusb_device *dev, const char *attr, char *buf, size_t len
 	if (!fp)
 		return NULL;
 
-	if (!fgets(buf, len, fp))
+	if (!fgets(buf, len, fp)) {
 		buf = NULL;
-	else
-		buf[strcspn(buf, "\n")] = 0;
+	} else {
+		/* Some devices pad their strings with spaces */
+		end = strlen(buf);
+		while (end > 0 && isspace((unsigned char)buf[end - 1]))
+			buf[--end] = 0;
+	}
 	fclose(fp);
 
 	return buf;
@@ -247,48 +253,50 @@ static char *driver_name(libusb_device *dev, char *buf, size_t len)
 	return strcpy(buf, ptr);
 }
 
+/* Driver, IDs and strings.  The strings are from sysfs, no need for root */
+static void print_ident(libusb_device *dev)
+{
+	struct libusb_device_descriptor desc;
+	char str[256];
+
+	libusb_get_device_descriptor(dev, &desc);
+
+	if (driver_name(dev, str, sizeof(str)))
+		printf("Driver:%s ", str);
+	printf("ID:%04X/%04X/%04X", desc.idVendor, desc.idProduct, desc.bcdDevice);
+	if (sysattr(dev, "manufacturer", str, sizeof(str)))
+		printf(" %s", str);
+	if (sysattr(dev, "product", str, sizeof(str)))
+		printf(" - %s", str);
+	printf("\n");
+}
+
 static void print_device(libusb_device *dev, int verbose)
 {
 	struct libusb_device_descriptor desc;
 	struct libusb_config_descriptor *cfg;
-	libusb_device_handle *udev = NULL;
-	unsigned char str[256];
-	char driver[64];
+	char str[256];
 	int i;
 
+	printf("%s Port:%s ", devnode(dev), sysname(dev, 0, str, sizeof(str)));
+	print_ident(dev);
+
+	if (!verbose)
+		return;
+
+	if (sysattr(dev, "serial", str, sizeof(str)))
+		printf("  Serial Number: %s\n", str);
+
 	libusb_get_device_descriptor(dev, &desc);
-
-	printf("%s Port:%s ", devnode(dev), sysname(dev, 0, driver, sizeof(driver)));
-	if (driver_name(dev, driver, sizeof(driver)))
-		printf("Driver:%s ", driver);
-	printf("ID:%04X/%04X/%04X", desc.idVendor, desc.idProduct, desc.bcdDevice);
-
-	/* The strings are read from the device, which takes write access */
-	if (!libusb_open(dev, &udev)) {
-		if (libusb_get_string_descriptor_ascii(udev, desc.iManufacturer, str, sizeof(str)) > 0)
-			printf(" %s", str);
-		if (libusb_get_string_descriptor_ascii(udev, desc.iProduct, str, sizeof(str)) > 0)
-			printf(" - %s", str);
-	}
-	printf("\n");
-
-	if (verbose) {
-		if (sysattr(dev, "serial", (char *)str, sizeof(str)))
-			printf("  Serial Number: %s\n", str);
-
-		for (i = 0; i < desc.bNumConfigurations; i++) {
-			if (libusb_get_config_descriptor(dev, i, &cfg)) {
-				printf("  Couldn't retrieve descriptors\n");
-				continue;
-			}
-
-			print_configuration(cfg);
-			libusb_free_config_descriptor(cfg);
+	for (i = 0; i < desc.bNumConfigurations; i++) {
+		if (libusb_get_config_descriptor(dev, i, &cfg)) {
+			printf("  Couldn't retrieve descriptors\n");
+			continue;
 		}
-	}
 
-	if (udev)
-		libusb_close(udev);
+		print_configuration(cfg);
+		libusb_free_config_descriptor(cfg);
+	}
 }
 
 /*
