@@ -44,14 +44,15 @@
 /* Character device major of USB device nodes, see devices.txt in the kernel */
 #define USB_DEVICE_MAJOR 189
 
-/* Colours of the tree, only used when writing to a terminal */
+/* Colours of the tree */
 #define SGR_RESET  "\033[0m"
 #define SGR_BOLD   "\033[1m"
 #define SGR_DIM    "\033[2m"
 #define SGR_GREEN  "\033[32m"
 #define SGR_CYAN   "\033[36m"
 
-static int color;
+/* Unless told with -C or -M, only when writing to a terminal */
+static int color = -1;
 
 /* Branches of the tree: to a device, to the last device, and past one */
 static const char *twig[] = { "|- ", "`- ", "|  " };
@@ -87,6 +88,8 @@ static int usage(int code)
 	       "  -D, --device=PATH     Operate on this device, " PATH_USBFS "/BBB/DDD\n"
 	       "  -p, --port=PORT       Operate on the device in this port, e.g. 3-1.4\n"
 	       "  -s, --serial=SERIAL   Operate on the device with this serial number\n"
+	       "  -C, --color           Colors in the tree, also when not writing to a terminal\n"
+	       "  -M, --no-color        No colors in the tree\n"
 	       "  -v, --verbose         Make show also list serial number and descriptors\n"
 	       "  -x, --debug           Enable libusb debug messages, repeat for more\n"
 	       "  -h, --help            Show this help text\n"
@@ -744,6 +747,8 @@ int main(int argc, char **argv)
 		{ "device",  required_argument, NULL, 'D' },
 		{ "port",    required_argument, NULL, 'p' },
 		{ "serial",  required_argument, NULL, 's' },
+		{ "color",   no_argument,       NULL, 'C' },
+		{ "no-color", no_argument,      NULL, 'M' },
 		{ "debug",   no_argument,       NULL, 'x' },
 		{ "verbose", no_argument,       NULL, 'v' },
 		{ "help",    no_argument,       NULL, 'h' },
@@ -766,7 +771,7 @@ int main(int argc, char **argv)
 	int show, tree;
 	int c;
 
-	while ((c = getopt_long(argc, argv, "d:D:hp:s:vVx", long_options, NULL)) != -1) {
+	while ((c = getopt_long(argc, argv, "Cd:D:hMp:s:vVx", long_options, NULL)) != -1) {
 		switch (c) {
 		case 'd':
 			if (parse_id(optarg, &match.vid, &match.pid))
@@ -776,6 +781,14 @@ int main(int argc, char **argv)
 		case 'D':
 			if (parse_path(optarg, &match.bus, &match.addr))
 				errx(1, "%s: not a USB device node.", optarg);
+			break;
+
+		case 'C':
+			color = 1;
+			break;
+
+		case 'M':
+			color = 0;
 			break;
 
 		case 'h':
@@ -824,7 +837,8 @@ int main(int argc, char **argv)
 			twig[1] = "└─ ";
 			twig[2] = "│  ";
 		}
-		color = isatty(STDOUT_FILENO) && !getenv("NO_COLOR");
+		if (color < 0)
+			color = isatty(STDOUT_FILENO) && !getenv("NO_COLOR");
 	}
 	if (!show && !tree && !op && strcasecmp(cmd, "monitor"))
 		errx(1, "%s: no such command, try --help.", cmd);

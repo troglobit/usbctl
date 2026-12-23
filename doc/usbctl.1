@@ -6,7 +6,7 @@
 .Nd show, reset, rebind and power cycle USB devices
 .Sh SYNOPSIS
 .Nm
-.Op Fl hvVx
+.Op Fl ChMvVx
 .Op Fl d Ar VID Ns Op / Ns Ar PID
 .Op Fl D Ar PATH
 .Op Fl p Ar PORT
@@ -22,7 +22,10 @@ The command is case insensitive and defaults to
 List devices by how they are connected, each drawn as a branch of its
 hub, with port, vendor and product ID, speed, name, and the driver in
 brackets.
-On a terminal root hubs are in bold and other hubs in cyan.
+Root hubs are in bold and other hubs in cyan, when the output is a
+terminal or
+.Fl C
+is given.
 Without a device selected, all devices are listed.
 With a device selected, it is listed along with everything connected
 through it.
@@ -92,6 +95,12 @@ and
 need root.
 .Sh OPTIONS
 .Bl -tag -width Ds
+.It Fl C , Fl \-color
+Use colors in the tree also when the output is not a terminal, for
+example when piping it to
+.Xr less 1 .
+Overrides
+.Ev NO_COLOR .
 .It Fl d , Fl \-find Ns = Ns Ar VID Ns Op / Ns Ar PID
 Operate on all devices that match the vendor ID, and the product ID if
 given.
@@ -104,6 +113,8 @@ prints is accepted as well.
 .It Fl D , Fl \-device Ns = Ns Ar PATH
 Operate on the device with this device node,
 .Pa /dev/bus/usb/BBB/DDD .
+.It Fl M , Fl \-no-color
+Do not use colors in the tree.
 .It Fl p , Fl \-port Ns = Ns Ar PORT
 Operate on the device in this port.
 The port is the name the kernel uses for the device in sysfs: the bus, a
@@ -137,7 +148,9 @@ This is what the old hotplug scripts were handed.
 It is ignored unless it names a USB device node.
 .It Ev NO_COLOR
 Set to turn off the colors of
-.Cm tree .
+.Cm tree ,
+same as
+.Fl M .
 .El
 .Sh EXIT STATUS
 .Ex -std

@@ -33,6 +33,8 @@ Usage
 | `-D, --device=PATH`      | Operate on `/dev/bus/usb/BBB/DDD`              |
 | `-p, --port=PORT`        | Operate on the device in this port, e.g. 3-1.4 |
 | `-s, --serial=SERIAL`    | Operate on the device with this serial number  |
+| `-C, --color`            | Colors in the tree, also when not on a terminal|
+| `-M, --no-color`         | No colors in the tree                          |
 | `-v, --verbose`          | `show` also lists serial number and descriptors|
 | `-x, --debug`            | Enable libusb debug messages, repeat for more  |
 | `-h, --help`             | Show help text                                 |
@@ -71,8 +73,14 @@ speed, name, and the driver in brackets:
        └─ 3-1.4 0bda:5411 480M Generic 4-Port USB 2.0 Hub [hub]
           └─ 3-1.4.3 046d:0825 480M C270 HD WEBCAM [uvcvideo]
 
-On a terminal the root hubs are in bold and other hubs in cyan.  Set
-`NO_COLOR` in the environment to turn the colors off.
+On a terminal the root hubs are in bold and other hubs in cyan.  There
+are no colors when the output goes to a pipe or a file, unless asked for
+with `-C`:
+
+    $ usbctl -C | less -R
+
+Turn the colors off with `-M`, or by setting `NO_COLOR` in the
+environment.
 
 The same devices with their device nodes, one per line:
 
