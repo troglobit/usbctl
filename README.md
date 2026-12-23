@@ -4,7 +4,7 @@ usbctl
 ======
 
 A user space tool to operate on USB devices: list them, query their
-status, reset them, and rebind their drivers.
+status, reset them, rebind their drivers, and power cycle their ports.
 
 Much of this was compiled from sources such as libusb, usbutils and
 usbview.  All licensed under the GNU GPL and LGPL.
@@ -21,6 +21,7 @@ Usage
 | `status`  | Show if a device is bus or self powered              |
 | `reset`   | Reset a device, its drivers stay bound               |
 | `reprobe` | Unbind a device from its drivers and bind it again   |
+| `cycle`   | Power cycle the port a device is connected to        |
 
 | Option                   | Description                                    |
 |--------------------------|------------------------------------------------|
@@ -65,9 +66,15 @@ Reset all devices from one vendor, or a single device:
     $ sudo usbctl -p 3-1.1.3 reset
 
 `reset` and `status` need root, or write access to the device node.
-`reprobe` needs root.  Listing works as a regular
+`reprobe` and `cycle` need root.  Listing works as a regular
 user, but manufacturer and product strings are only shown for devices
 you can open for writing.
+
+The three ways to kick a device that misbehaves, from gentle to rough:
+`reset` it, `reprobe` its drivers, or `cycle` the power to its port.
+The last one is like pulling the plug, provided the hub can switch power
+per port.  Many hubs cannot, and then the device is only disconnected
+and enumerated again.  `cycle` needs Linux 6.0 or later.
 
 
 Building

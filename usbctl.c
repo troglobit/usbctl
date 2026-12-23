@@ -35,6 +35,9 @@
 #define PATH_SYSFS "/sys/bus/usb/devices"
 #define PATH_DRIVER "/sys/bus/usb/drivers/usb"
 
+/* Seconds to keep a port powered off, for the device to lose its charge */
+#define CYCLE_DELAY 2
+
 /* Character device major of USB device nodes, see devices.txt in the kernel */
 #define USB_DEVICE_MAJOR 189
 
@@ -55,6 +58,7 @@ static int usage(int code)
 	       "  status                Show if a device is bus or self powered\n"
 	       "  reset                 Reset a device\n"
 	       "  reprobe               Unbind a device from its drivers and bind it again\n"
+	       "  cycle                 Power cycle the port a device is connected to\n"
 	       "\n"
 	       "All but show need a device: -d, -D, -p, -s, or a device node in $DEVICE.\n"
 	       "\n"
@@ -366,6 +370,46 @@ static int reprobe(libusb_device *dev)
 }
 
 /*
+ * Power cycle the port the device is connected to, by way of the port's
+ * disable attribute.  The kernel disconnects the device and asks the
+ * hub to turn off power to the port.  Hubs without per-port power
+ * switching ignore that, the device is still enumerated again.
+ */
+static int cycle(libusb_device *dev)
+{
+	libusb_device *hub = libusb_get_parent(dev);
+	char path[PATH_MAX], intf[32], name[32];
+
+	if (!hub) {
+		warnx("%s: a root hub is not connected to a port", devnode(dev));
+		return 1;
+	}
+
+	snprintf(path, sizeof(path), PATH_SYSFS "/%s:1.0/%s-port%d/disable",
+		 sysname(hub, 1, intf, sizeof(intf)), sysname(hub, 0, name, sizeof(name)),
+		 libusb_get_port_number(dev));
+
+	if (sysattr_write(path, "1")) {
+		if (errno == ENOENT)
+			warnx("%s: no %s, needs Linux 6.0 or later", devnode(dev), path);
+		else
+			warn("%s: power off failed", devnode(dev));
+		return 1;
+	}
+
+	sleep(CYCLE_DELAY);
+
+	if (sysattr_write(path, "0")) {
+		warn("%s: power on failed, port is still off", devnode(dev));
+		return 1;
+	}
+
+	printf("%s Cycle OK\n", devnode(dev));
+
+	return 0;
+}
+
+/*
  * Neither a reset nor a control request to the device itself needs an
  * interface claimed, so the kernel drivers can stay bound.
  */
@@ -539,7 +583,7 @@ int main(int argc, char **argv)
 
 	show = !strcasecmp(cmd, "show") || !strcasecmp(cmd, "display");
 	if (!show && strcasecmp(cmd, "status") && strcasecmp(cmd, "reset") &&
-	    strcasecmp(cmd, "reprobe"))
+	    strcasecmp(cmd, "reprobe") && strcasecmp(cmd, "cycle"))
 		errx(1, "%s: no such command, try --help.", cmd);
 
 	/*
@@ -580,6 +624,8 @@ int main(int argc, char **argv)
 			result |= open_and(list[i], status);
 		else if (!strcasecmp(cmd, "reprobe"))
 			result |= reprobe(list[i]);
+		else if (!strcasecmp(cmd, "cycle"))
+			result |= cycle(list[i]);
 		else
 			result |= open_and(list[i], reset);
 	}
