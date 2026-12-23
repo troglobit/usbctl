@@ -28,7 +28,7 @@ usbctl.o: Makefile
 install: all
 	install -d $(DESTDIR)$(bindir) $(DESTDIR)$(mandir)/man1
 	install -m 0755 usbctl $(DESTDIR)$(bindir)/usbctl
-	install -m 0644 usbctl.1 $(DESTDIR)$(mandir)/man1/usbctl.1
+	install -m 0644 doc/usbctl.1 $(DESTDIR)$(mandir)/man1/usbctl.1
 
 uninstall:
 	$(RM) $(DESTDIR)$(bindir)/usbctl $(DESTDIR)$(mandir)/man1/usbctl.1
