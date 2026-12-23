@@ -240,6 +240,12 @@ static char *driver_name(libusb_device *dev, char *buf, size_t len)
 	if (libusb_get_active_config_descriptor(dev, &cfg))
 		return NULL;
 
+	/* Nothing says a device has to have an interface */
+	if (!cfg->bNumInterfaces || !cfg->interface[0].num_altsetting) {
+		libusb_free_config_descriptor(cfg);
+		return NULL;
+	}
+
 	snprintf(path, sizeof(path), PATH_SYSFS "/%s:%d.%d/driver",
 		 sysname(dev, 1, name, sizeof(name)), cfg->bConfigurationValue,
 		 cfg->interface[0].altsetting[0].bInterfaceNumber);
