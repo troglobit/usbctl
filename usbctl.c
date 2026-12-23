@@ -62,8 +62,11 @@ static int usage(int code)
 	       "  reset                 Reset a device\n"
 	       "  reprobe               Unbind a device from its drivers and bind it again\n"
 	       "  cycle                 Power cycle the port a device is connected to\n"
+	       "  deauth                Take a device out of use, as if it was unplugged\n"
+	       "  auth                  Put a device back in use\n"
 	       "\n"
-	       "All but show, tree and monitor need a device: -d, -D, -p, -s, or a device node in $DEVICE.\n"
+	       "All but show, tree and monitor need a device: -d, -D, -p, -s, or a\n"
+	       "device node in $DEVICE.\n"
 	       "\n"
 	       "Options:\n"
 	       "  -d, --find=VID[/PID]  Operate on all devices matching VendorID/ProductID\n"
@@ -464,6 +467,35 @@ static int cycle(libusb_device *dev)
 	return 0;
 }
 
+/*
+ * A device that is not authorized stays on the bus, but the kernel
+ * takes its configuration away and with that all its drivers.
+ */
+static int authorize(libusb_device *dev, int enable)
+{
+	char path[PATH_MAX], name[32];
+
+	snprintf(path, sizeof(path), PATH_SYSFS "/%s/authorized", sysname(dev, 0, name, sizeof(name)));
+	if (sysattr_write(path, enable ? "1" : "0")) {
+		warn("%s: %s failed", devnode(dev), enable ? "auth" : "deauth");
+		return 1;
+	}
+
+	printf("%s %s OK\n", devnode(dev), enable ? "Auth" : "Deauth");
+
+	return 0;
+}
+
+static int auth(libusb_device *dev)
+{
+	return authorize(dev, 1);
+}
+
+static int deauth(libusb_device *dev)
+{
+	return authorize(dev, 0);
+}
+
 /* What to do with each matching device, for all commands but show */
 static const struct {
 	const char *name;
@@ -473,6 +505,8 @@ static const struct {
 	{ "reset",   reset   },
 	{ "reprobe", reprobe },
 	{ "cycle",   cycle   },
+	{ "auth",    auth    },
+	{ "deauth",  deauth  },
 };
 
 static int matches(libusb_device *dev, const struct match *match)

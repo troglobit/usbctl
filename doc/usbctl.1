@@ -55,6 +55,13 @@ This takes a hub with per-port power switching.
 Many hubs do not have it, the device is then only disconnected and
 enumerated again.
 Needs Linux 6.0 or later.
+.It Cm deauth
+Take the device out of use, as if it was unplugged.
+It stays on the bus and in the listing, but the kernel takes its
+configuration away, and with that its drivers.
+.It Cm auth
+Put a device back in use after
+.Cm deauth .
 .El
 .Pp
 All commands but
@@ -74,9 +81,11 @@ When several are given, a device has to match all of them.
 and
 .Cm status
 also need write access to the device node, which usually means root.
-.Cm reprobe
+.Cm reprobe ,
+.Cm cycle ,
+.Cm deauth
 and
-.Cm cycle
+.Cm auth
 need root.
 .Sh OPTIONS
 .Bl -tag -width Ds

@@ -24,6 +24,8 @@ Usage
 | `reset`   | Reset a device, its drivers stay bound               |
 | `reprobe` | Unbind a device from its drivers and bind it again   |
 | `cycle`   | Power cycle the port a device is connected to        |
+| `deauth`  | Take a device out of use, as if it was unplugged     |
+| `auth`    | Put a device back in use                             |
 
 | Option                   | Description                                    |
 |--------------------------|------------------------------------------------|
@@ -82,13 +84,18 @@ Reset all devices from one vendor, or a single device:
     $ sudo usbctl -p 3-1.1.3 reset
 
 `reset` and `status` need root, or write access to the device node.
-`reprobe` and `cycle` need root.  Listing works as a regular user.
+`reprobe`, `cycle`, `deauth` and `auth` need root.  Listing works as a regular user.
 
 The three ways to kick a device that misbehaves, from gentle to rough:
 `reset` it, `reprobe` its drivers, or `cycle` the power to its port.
 The last one is like pulling the plug, provided the hub can switch power
 per port.  Many hubs cannot, and then the device is only disconnected
 and enumerated again.  `cycle` needs Linux 6.0 or later.
+
+`deauth` turns a device off without unplugging it: it stays on the bus
+and in the listing, but loses its drivers until `auth` brings it back.
+Its device node stays the same in between, so any of the options can be
+used to select it again.
 
 
 Building
