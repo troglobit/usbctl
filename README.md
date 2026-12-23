@@ -18,6 +18,7 @@ Usage
 | Command   | Description                                          |
 |-----------|------------------------------------------------------|
 | `show`    | List devices, this is the default                    |
+| `tree`    | List devices by how they are connected               |
 | `status`  | Show if a device is bus or self powered              |
 | `reset`   | Reset a device, its drivers stay bound               |
 | `reprobe` | Unbind a device from its drivers and bind it again   |
@@ -35,7 +36,8 @@ Usage
 | `-V, --version`          | Show program version                           |
 
 The command is case insensitive and defaults to `show`, which lists all
-devices unless one is selected.  All other commands need a
+devices unless one is selected.  With a device selected, `tree` lists it and
+everything connected through it.  All other commands need a
 device: `-d`, `-D`, `-p`, `-s`, or the environment variable `DEVICE`.
 When several are given, a device has to match all of them.
 
@@ -58,6 +60,13 @@ List all devices:
     /dev/bus/usb/001/001 Port:usb1 Driver:hub ID:1D6B/0002/0700 Linux 7.0.0 xhci-hcd - xHCI Host Controller
     /dev/bus/usb/001/002 Port:1-3 ID:058F/9540/0120 Generic - EMV Smartcard Reader
     /dev/bus/usb/003/041 Port:3-1.1.3 Driver:ch341 ID:1A86/7523/0264 - USB Serial
+
+Show what is connected to a hub, with the speed in Mbit/s:
+
+    $ usbctl -p 3-1.4 tree
+        3-1.4 480M Driver:hub ID:0BDA/5411/0123 Generic - 4-Port USB 2.0 Hub
+          3-1.4.2 1.5M Driver:usbhid ID:04D9/0169/0209 - USB Keyboard
+          3-1.4.3 480M Driver:uvcvideo ID:046D/0825/0021 - C270 HD WEBCAM
 
 Reset all devices from one vendor, or a single device:
 

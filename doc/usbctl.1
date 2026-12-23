@@ -22,6 +22,11 @@ The command is case insensitive and defaults to
 List devices with their device node, port, driver, vendor and product
 ID, and the manufacturer and product strings if it has them.
 Without a device selected, all devices are listed.
+.It Cm tree
+List devices by how they are connected, each indented under its hub,
+with port, speed in Mbit/s, driver, IDs and strings.
+With a device selected, it is listed along with everything connected
+through it.
 .It Cm reset
 Reset the device.
 The kernel driver stays bound to it.
@@ -46,6 +51,8 @@ Needs Linux 6.0 or later.
 .Pp
 All commands but
 .Cm show
+and
+.Cm tree
 need a device to operate on, selected with
 .Fl d ,
 .Fl D ,

@@ -56,12 +56,13 @@ static int usage(int code)
 	       "\n"
 	       "Commands, case insensitive:\n"
 	       "  show                  List devices, this is the default\n"
+	       "  tree                  List devices by how they are connected\n"
 	       "  status                Show if a device is bus or self powered\n"
 	       "  reset                 Reset a device\n"
 	       "  reprobe               Unbind a device from its drivers and bind it again\n"
 	       "  cycle                 Power cycle the port a device is connected to\n"
 	       "\n"
-	       "All but show need a device: -d, -D, -p, -s, or a device node in $DEVICE.\n"
+	       "All but show and tree need a device: -d, -D, -p, -s, or a device node in $DEVICE.\n"
 	       "\n"
 	       "Options:\n"
 	       "  -d, --find=VID[/PID]  Operate on all devices matching VendorID/ProductID\n"
@@ -299,6 +300,23 @@ static void print_device(libusb_device *dev, int verbose)
 	}
 }
 
+/* One line per device, indented by how many hubs away it is */
+static void print_branch(libusb_device *dev)
+{
+	uint8_t port[7];
+	char str[32];
+	int depth;
+
+	depth = libusb_get_port_numbers(dev, port, sizeof(port));
+	if (depth < 0)
+		depth = 0;
+
+	printf("%*s%s ", depth * 2, "", sysname(dev, 0, str, sizeof(str)));
+	if (sysattr(dev, "speed", str, sizeof(str)))
+		printf("%sM ", str);
+	print_ident(dev);
+}
+
 /*
  * Neither a reset nor a control request to the device itself needs an
  * interface claimed, so the kernel drivers can stay bound.
@@ -479,6 +497,38 @@ static int matches(libusb_device *dev, const struct match *match)
 	return 1;
 }
 
+/* True if the device, or a hub it is connected through, matches */
+static int matches_branch(libusb_device *dev, const struct match *match)
+{
+	for (; dev; dev = libusb_get_parent(dev)) {
+		if (matches(dev, match))
+			return 1;
+	}
+
+	return 0;
+}
+
+/* Order by bus and port path, a hub is followed by what is connected to it */
+static int compare_port(const void *a, const void *b)
+{
+	libusb_device *x = *(libusb_device **)a;
+	libusb_device *y = *(libusb_device **)b;
+	uint8_t px[7], py[7];
+	int nx, ny, i;
+
+	if (libusb_get_bus_number(x) != libusb_get_bus_number(y))
+		return libusb_get_bus_number(x) - libusb_get_bus_number(y);
+
+	nx = libusb_get_port_numbers(x, px, sizeof(px));
+	ny = libusb_get_port_numbers(y, py, sizeof(py));
+	for (i = 0; i < nx && i < ny; i++) {
+		if (px[i] != py[i])
+			return px[i] - py[i];
+	}
+
+	return nx - ny;
+}
+
 /* Order by bus and address, like the device nodes */
 static int compare(const void *a, const void *b)
 {
@@ -561,7 +611,7 @@ int main(int argc, char **argv)
 	ssize_t i, num;
 	size_t n;
 	char *path;
-	int show;
+	int show, tree;
 	int c;
 
 	while ((c = getopt_long(argc, argv, "d:D:hp:s:vVx", long_options, NULL)) != -1) {
@@ -614,7 +664,8 @@ int main(int argc, char **argv)
 		if (!strcasecmp(cmd, commands[n].name))
 			op = commands[n].op;
 	}
-	if (!show && !op)
+	tree = !strcasecmp(cmd, "tree");
+	if (!show && !tree && !op)
 		errx(1, "%s: no such command, try --help.", cmd);
 
 	/*
@@ -627,7 +678,7 @@ int main(int argc, char **argv)
 	if (!given && path && !parse_path(path, &match.bus, &match.addr))
 		given = 1;
 
-	if (!given && !show)
+	if (!given && op)
 		errx(1, "%s needs a device, use -d, -D, -p, -s or $DEVICE.", cmd);
 
 	c = libusb_init(&ctx);
@@ -642,15 +693,17 @@ int main(int argc, char **argv)
 	num = libusb_get_device_list(ctx, &list);
 	if (num < 0)
 		errx(1, "Failed listing USB devices: %s", libusb_strerror(num));
-	qsort(list, num, sizeof(list[0]), compare);
+	qsort(list, num, sizeof(list[0]), tree ? compare_port : compare);
 
 	for (i = 0; i < num; i++) {
-		if (!matches(list[i], &match))
+		if (!(tree ? matches_branch : matches)(list[i], &match))
 			continue;
 		found++;
 
 		if (show)
 			print_device(list[i], verbose);
+		else if (tree)
+			print_branch(list[i]);
 		else
 			result |= op(list[i]);
 	}
