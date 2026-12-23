@@ -34,12 +34,12 @@ jobs:
           sha256sum "usbctl-$version.tar.gz" > "usbctl-$version.tar.gz.sha256"
       - name: Extract release notes
         run: |
-          # Section of ChangeLog.md for this version, without its heading
+          # Section of the ChangeLog for this version, without its heading
           awk -v tag="$GITHUB_REF_NAME" '
             $1 == "[" tag "][]"  { found = 1; getline; next }
             found && /^\[v[0-9]/ { exit }
             found                { print }
-          ' ChangeLog.md > release.md
+          ' doc/ChangeLog.md > release.md
           test -s release.md
       - name: Publish
         env:
