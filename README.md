@@ -4,7 +4,7 @@ usbctl
 ======
 
 A user space tool to operate on USB devices: list them, query their
-status, and reset them.
+status, reset them, and rebind their drivers.
 
 Much of this was compiled from sources such as libusb, usbutils and
 usbview.  All licensed under the GNU GPL and LGPL.
@@ -13,7 +13,14 @@ usbview.  All licensed under the GNU GPL and LGPL.
 Usage
 -----
 
-    usbctl [OPTION...] [show|status|reset]
+    usbctl [OPTION...] [COMMAND]
+
+| Command   | Description                                          |
+|-----------|------------------------------------------------------|
+| `show`    | List devices, this is the default                    |
+| `status`  | Show if a device is bus or self powered              |
+| `reset`   | Reset a device, its drivers stay bound               |
+| `reprobe` | Unbind a device from its drivers and bind it again   |
 
 | Option                   | Description                                    |
 |--------------------------|------------------------------------------------|
@@ -27,7 +34,7 @@ Usage
 | `-V, --version`          | Show program version                           |
 
 The command is case insensitive and defaults to `show`, which lists all
-devices unless one is selected.  `reset` and `status` always need a
+devices unless one is selected.  All other commands need a
 device: `-d`, `-D`, `-p`, `-s`, or the environment variable `DEVICE`.
 When several are given, a device has to match all of them.
 
@@ -57,8 +64,8 @@ Reset all devices from one vendor, or a single device:
     $ sudo usbctl -D /dev/bus/usb/003/041 reset
     $ sudo usbctl -p 3-1.1.3 reset
 
-`reset` and `status` need root, or write access to the device node.  The
-kernel driver stays bound to the device.  Listing works as a regular
+`reset` and `status` need root, or write access to the device node.
+`reprobe` needs root.  Listing works as a regular
 user, but manufacturer and product strings are only shown for devices
 you can open for writing.
 

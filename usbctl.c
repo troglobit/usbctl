@@ -18,6 +18,8 @@
  */
 
 #include <err.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <getopt.h>
 #include <limits.h>
 #include <stdio.h>
@@ -31,6 +33,7 @@
 
 #define PATH_USBFS "/dev/bus/usb"
 #define PATH_SYSFS "/sys/bus/usb/devices"
+#define PATH_DRIVER "/sys/bus/usb/drivers/usb"
 
 /* Character device major of USB device nodes, see devices.txt in the kernel */
 #define USB_DEVICE_MAJOR 189
@@ -51,6 +54,7 @@ static int usage(int code)
 	       "  show                  List devices, this is the default\n"
 	       "  status                Show if a device is bus or self powered\n"
 	       "  reset                 Reset a device\n"
+	       "  reprobe               Unbind a device from its drivers and bind it again\n"
 	       "\n"
 	       "All but show need a device: -d, -D, -p, -s, or a device node in $DEVICE.\n"
 	       "\n"
@@ -320,6 +324,47 @@ static int status(libusb_device *dev, libusb_device_handle *udev)
 	return 0;
 }
 
+static int sysattr_write(const char *path, const char *value)
+{
+	ssize_t len = strlen(value);
+	int fd, rc = 0;
+
+	fd = open(path, O_WRONLY);
+	if (fd < 0)
+		return -1;
+
+	if (write(fd, value, len) != len)
+		rc = -1;
+	close(fd);
+
+	return rc;
+}
+
+/*
+ * Unbind the device from the usb device driver and bind it again.  This
+ * takes all the interface drivers down with it, and when it comes back
+ * the interfaces are probed again, also those that had no driver.
+ */
+static int reprobe(libusb_device *dev)
+{
+	char name[32];
+
+	sysname(dev, 0, name, sizeof(name));
+	if (sysattr_write(PATH_DRIVER "/unbind", name) && errno != ENODEV) {
+		warn("%s: unbind failed", devnode(dev));
+		return 1;
+	}
+
+	if (sysattr_write(PATH_DRIVER "/bind", name)) {
+		warn("%s: bind failed", devnode(dev));
+		return 1;
+	}
+
+	printf("%s Reprobe OK\n", devnode(dev));
+
+	return 0;
+}
+
 /*
  * Neither a reset nor a control request to the device itself needs an
  * interface claimed, so the kernel drivers can stay bound.
@@ -493,7 +538,8 @@ int main(int argc, char **argv)
 		return usage(1);
 
 	show = !strcasecmp(cmd, "show") || !strcasecmp(cmd, "display");
-	if (!show && strcasecmp(cmd, "status") && strcasecmp(cmd, "reset"))
+	if (!show && strcasecmp(cmd, "status") && strcasecmp(cmd, "reset") &&
+	    strcasecmp(cmd, "reprobe"))
 		errx(1, "%s: no such command, try --help.", cmd);
 
 	/*
@@ -532,6 +578,8 @@ int main(int argc, char **argv)
 			print_device(list[i], verbose);
 		else if (!strcasecmp(cmd, "status"))
 			result |= open_and(list[i], status);
+		else if (!strcasecmp(cmd, "reprobe"))
+			result |= reprobe(list[i]);
 		else
 			result |= open_and(list[i], reset);
 	}

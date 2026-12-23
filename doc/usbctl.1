@@ -3,7 +3,7 @@
 .Os
 .Sh NAME
 .Nm usbctl
-.Nd show, query the status of, or reset USB devices
+.Nd show, reset, and rebind the drivers of USB devices
 .Sh SYNOPSIS
 .Nm
 .Op Fl hvVx
@@ -11,7 +11,7 @@
 .Op Fl D Ar PATH
 .Op Fl p Ar PORT
 .Op Fl s Ar SERIAL
-.Op Cm show | status | reset
+.Op Ar command
 .Sh DESCRIPTION
 .Nm
 operates on USB devices from user space.
@@ -28,12 +28,17 @@ The kernel driver stays bound to it.
 .It Cm status
 Send a standard GET_STATUS request to the device and show if it is bus
 or self powered, and if remote wakeup is enabled.
+.It Cm reprobe
+Unbind the device from its kernel drivers and bind it again, for when a
+driver is stuck but the device itself is fine.
+Interfaces that had no driver are probed again as well.
+Doing this to a hub takes the devices behind it down too, until the hub
+is bound again.
 .El
 .Pp
-.Cm reset
-and
-.Cm status
-always need a device to operate on, selected with
+All commands but
+.Cm show
+need a device to operate on, selected with
 .Fl d ,
 .Fl D ,
 .Fl p ,
@@ -41,8 +46,12 @@ always need a device to operate on, selected with
 or the environment variable
 .Ev DEVICE .
 When several are given, a device has to match all of them.
-They also need write access to the device node, which usually means
-root.
+.Cm reset
+and
+.Cm status
+also need write access to the device node, which usually means root.
+.Cm reprobe
+needs root.
 .Sh OPTIONS
 .Bl -tag -width Ds
 .It Fl d , Fl \-find Ns = Ns Ar VID Ns Op / Ns Ar PID
