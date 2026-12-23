@@ -200,10 +200,15 @@ static char *sysname(libusb_device *dev, int intf, char *buf, size_t len)
 	return buf;
 }
 
-/* Read a sysfs attribute of the device, without trailing whitespace */
+/*
+ * Read a sysfs attribute of the device, without trailing whitespace.
+ * Strings come from the device, so control characters are replaced to
+ * keep a hostile one from sending escape sequences to the terminal.
+ */
 static char *sysattr(libusb_device *dev, const char *attr, char *buf, size_t len)
 {
 	char path[PATH_MAX], name[32];
+	unsigned char *ptr;
 	size_t end;
 	FILE *fp;
 
@@ -219,6 +224,14 @@ static char *sysattr(libusb_device *dev, const char *attr, char *buf, size_t len
 		end = strlen(buf);
 		while (end > 0 && isspace((unsigned char)buf[end - 1]))
 			buf[--end] = 0;
+
+		for (ptr = (unsigned char *)buf; *ptr; ptr++) {
+			/* C1 controls are 0xC2 0x80-0x9F in UTF-8 */
+			if (ptr[0] == 0xc2 && ptr[1] >= 0x80 && ptr[1] <= 0x9f)
+				ptr[0] = ptr[1] = '?';
+			else if (iscntrl(*ptr))
+				*ptr = '?';
+		}
 	}
 	fclose(fp);
 
