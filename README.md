@@ -13,7 +13,7 @@ usbview.  All licensed under the GNU GPL and LGPL.
 Usage
 -----
 
-    usbctl [OPTION...] [SHOW|RESET|STATUS]
+    usbctl [OPTION...] [show|status|reset]
 
 | Option                   | Description                                    |
 |--------------------------|------------------------------------------------|
@@ -24,8 +24,8 @@ Usage
 | `-h, --help`             | Show help text                                 |
 | `-V, --version`          | Show program version                           |
 
-The command is case insensitive and defaults to `SHOW`, which lists all
-devices unless one is selected.  `RESET` and `STATUS` always need a
+The command is case insensitive and defaults to `show`, which lists all
+devices unless one is selected.  `reset` and `status` always need a
 device: `-d`, `-D`, or the environment variable `DEVICE`.
 
 The vendor and product ID are hexadecimal, with or without a leading
@@ -46,7 +46,7 @@ Reset all devices from one vendor, or a single device:
     $ sudo usbctl -d 1a86 reset
     $ sudo usbctl -D /dev/bus/usb/003/041 reset
 
-`RESET` and `STATUS` need root, or write access to the device node.  The
+`reset` and `status` need root, or write access to the device node.  The
 kernel driver stays bound to the device.  Listing works as a regular
 user, but manufacturer and product strings are only shown for devices
 you can open for writing.

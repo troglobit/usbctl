@@ -43,12 +43,16 @@ struct match {
 
 static int usage(int code)
 {
-	printf("Usage: usbctl [OPTION...] [SHOW|RESET|STATUS]\n"
+	printf("Usage: usbctl [OPTION...] [COMMAND]\n"
 	       "\n"
-	       "Show, query the status of, or reset USB devices.\n"
-	       "The command is case insensitive and defaults to SHOW.\n"
-	       "RESET and STATUS need a device: -d, -D, or a device node in $DEVICE.\n"
+	       "Commands, case insensitive:\n"
+	       "  show                  List devices, this is the default\n"
+	       "  status                Show if a device is bus or self powered\n"
+	       "  reset                 Reset a device\n"
 	       "\n"
+	       "All but show need a device: -d, -D, or a device node in $DEVICE.\n"
+	       "\n"
+	       "Options:\n"
 	       "  -d, --find=VID[/PID]  Operate on all devices matching VendorID/ProductID\n"
 	       "  -D, --device=PATH     Operate on this device, " PATH_USBFS "/BBB/DDD\n"
 	       "  -v, --verbose         Also show serial number and descriptors\n"
