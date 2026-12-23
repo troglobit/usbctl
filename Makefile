@@ -3,7 +3,7 @@
 # Free to use under the terms of the GNU General Public License.
 
 NAME      = usbctl
-VERSION   = 0.1
+VERSION   = 1.0
 PKG       = $(NAME)-$(VERSION)
 ARCHIVE   = $(PKG).tar.gz
 
